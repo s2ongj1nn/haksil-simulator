@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --minify --format=iife --define:EMULATOR=false --outfile=docs/app.js",
+    "build": "esbuild src/main.js --bundle --minify --format=iife --define:EMULATOR=false --outfile=docs/app.js && node stamp.js",
     "test": "node --test"
   },
   "dependencies": {
