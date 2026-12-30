@@ -22,6 +22,7 @@ export const MOLDINGS = [
 
 // on: 이 종류의 물건 위에 올려놓을 수 있다. 'sill'은 창틀.
 const SURFACES = ['fridge', 'steelShelf', 'bookshelf', 'lowTable', 'desk', 'drawers', 'box', 'sill'];
+// 추가 목록(CATALOG)에서 뺀 종류도 저장된 배치에 있을 수 있어 남겨 둔다.
 export const TYPES = {
   fridge: {}, steelShelf: {}, bookshelf: {}, lowTable: {}, foldedTable: {},
   desk: {}, chair: {}, sofa: {}, drawers: {}, hanger: {},
@@ -49,7 +50,6 @@ export const CURRENT = [
 export const CATALOG = [
   ['mattress', '매트리스 싱글', 200, 100, 20], ['mattress', '매트리스 슈퍼싱글', 200, 110, 20],
   ['mattress', '매트리스 퀸', 200, 150, 20], ['lowTable', '좌식 테이블', 120, 60, 33],
-  ['desk', '책상', 120, 60, 73], ['chair', '의자', 50, 52, 82], ['sofa', '2인 소파', 140, 80, 78],
-  ['bookshelf', '책장', 80, 30, 180], ['drawers', '서랍장', 60, 45, 80], ['hanger', '행거', 100, 45, 160],
-  ['bin', '수납함', 40, 55, 30], ['box', '직접 입력', 60, 60, 60],
+  ['sofa', '2인 소파', 140, 80, 78], ['bookshelf', '책장', 80, 30, 180], ['drawers', '서랍장', 60, 45, 80],
+  ['box', '직접 입력', 60, 60, 60],
 ];

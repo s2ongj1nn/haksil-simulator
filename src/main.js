@@ -1,12 +1,17 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ROOM, MAT, DOOR, PILLARS, SINK, TILE, MOLDINGS, TYPES, CURRENT, CATALOG } from './data.js';
-import { solve, carried, problems, gaps, place, foldTable, foldMattress, landing, DOOR_SWING } from './layout.js';
+import { footprint, bounds, solve, carried, problems, gaps, place, foldTable, foldMattress, landing, DOOR_SWING } from './layout.js';
 import { buildItem, buildRoom, dispose } from './models.js';
+import { createReal } from './real/index.js';
 import { initBoard } from './board.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const real = { on: false, view: null }; // 실제처럼 보기 상태
+const HINT = $('#hint').textContent;
+const HINT_EYE = '빈 곳을 끌면 둘러보고, 바닥을 누르면 그쪽으로 걸어갑니다. 두 손가락을 벌리거나 휠, 방향키로도 걷습니다. 가구는 끌면 옮겨지고, 두 번 연달아 누르면 90° 돕니다.';
+const WALK = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
 const KEY = 'haksil-layout-v2', OLD_KEY = 'haksil-layout-v1';
 
 // ───────── 상태
@@ -58,10 +63,10 @@ renderer.shadowMap.enabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#dfe3e6');
-scene.add(new THREE.HemisphereLight('#ffffff', '#dedbd3', 2.7));
-const sun = new THREE.DirectionalLight('#fff8ec', 1.3);
-sun.position.set(180, 700, 420); sun.target.position.set(ROOM.w / 2, 0, ROOM.d / 2);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 1.5;
+scene.add(new THREE.HemisphereLight('#fcfdfb', '#6f6d67', 2.55));
+const sun = new THREE.DirectionalLight('#fcfdfb', 1.15); // 천장 조명처럼 거의 바로 위에서 비춘다. 밝기와 색은 실제처럼 보기에 맞췄다
+sun.position.set(ROOM.w / 2 + 20, 900, ROOM.d / 2 + 90); sun.target.position.set(ROOM.w / 2, 0, ROOM.d / 2);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 1.5; sun.shadow.radius = 6;
 Object.assign(sun.shadow.camera, { left: -450, right: 450, top: 350, bottom: -350, near: 100, far: 1300 });
 scene.add(sun, sun.target);
 
@@ -71,7 +76,7 @@ scene.add(room);
 const swingShape = new THREE.Shape(DOOR_SWING.map(([x, z]) => new THREE.Vector2(x, z)));
 const swing = new THREE.Mesh(new THREE.ShapeGeometry(swingShape),
   new THREE.MeshBasicMaterial({ color: '#c8641e', transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
-swing.rotation.x = Math.PI / 2; swing.position.y = 0.6; scene.add(swing);
+swing.rotation.x = Math.PI / 2; swing.position.y = 2;
 
 const persp = new THREE.PerspectiveCamera(42, 1, 5, 5000);
 const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 3000);
@@ -85,6 +90,8 @@ const cam = () => (mode === 'plan' ? ortho : persp), ctl = () => (mode === 'plan
 
 // 방 전체가 화면에 들어오는 거리로 카메라를 둔다. 직접 시점을 움직인 뒤에는 건드리지 않는다.
 let steered = false;
+const gaze = { yaw: 0, pitch: 0 }, strides = []; // 문 앞에서: 보는 방향과, 바닥을 눌러 걸어가는 중인 걸음
+const face = () => { persp.rotation.set(gaze.pitch, gaze.yaw, 0, 'YXZ'); draw(); };
 function fitRoom() {
   const k = Math.max(1, 1.45 / (canvas.clientWidth / canvas.clientHeight)), cx = ROOM.w / 2, cz = ROOM.d / 2;
   persp.position.set(cx + 45 * k, 600 * k, cz + 630 * k); orbit.target.set(cx, 85, cz + 10);
@@ -93,16 +100,17 @@ orbit.addEventListener('start', () => { steered = true; });
 
 function setMode(m) {
   mode = m;
-  orbit.enabled = m !== 'plan'; pan.enabled = m === 'plan';
+  orbit.enabled = m === '3d'; pan.enabled = m === 'plan'; strides.length = 0;
   const cx = ROOM.w / 2, cz = ROOM.d / 2;
   if (m === 'plan') {
     ortho.position.set(cx, 1000, cz); pan.target.set(cx, 0, cz); ortho.zoom = 1;
   } else if (m === 'eye') {
-    persp.fov = 68; persp.position.set(662, 160, 215); orbit.target.set(622, 149, 206);
+    persp.fov = 68; persp.position.set(662, 160, 215); Object.assign(gaze, { yaw: 1.35, pitch: -0.26 });
   } else {
     persp.fov = 42; steered = false; fitRoom();
   }
-  resize(); ctl().update();
+  resize(); if (m === 'eye') face(); else ctl().update();
+  $('#hint').textContent = m === 'eye' ? HINT_EYE : HINT;
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m));
   slide();
 }
@@ -129,7 +137,8 @@ function resize() {
 // ───────── 가구 메시
 const meshes = new Map();
 const outline = new THREE.Group(), gapLines = new THREE.Group();
-scene.add(outline, gapLines);
+const marks = new THREE.Scene(); // 어느 모습에서든 위에 덧그리는 표시
+marks.add(swing, outline, gapLines);
 let solved = new Map(), warns = new Map();
 
 // 이미 겹쳐 있으면 거리가 의미 없으므로 재지 않는다.
@@ -166,7 +175,7 @@ function sync() {
   }
   molding.color.set(MOLDINGS.find(([n]) => n === state.molding)[1]);
   decor.forEach((d) => { d.visible = state.decor; });
-  draw();
+  draw(); if (real.on) real.view.update(state, solved);
 }
 
 // ───────── 이름표
@@ -233,7 +242,9 @@ function draw() {
     const p = cam().position;
     for (const { g, inside } of walls) g.visible = mode !== 'plan' && inside(p);
     for (const m of pillarMats) m.opacity = mode === '3d' && p.z > ROOM.d ? 0.25 : 1;
-    renderer.render(scene, cam());
+    renderer.autoClear = true;
+    if (real.on && real.view.lit()) real.view.render(cam(), mode === 'plan'); else renderer.render(scene, cam());
+    renderer.autoClear = false; renderer.render(marks, cam());
     drawLabels();
   });
 }
@@ -294,7 +305,7 @@ canvas.addEventListener('pointermove', (e) => {
 const endDrag = (e) => {
   if (!drag || e.pointerId !== drag.pointer) return;
   if (drag.id) {
-    ctl().enabled = true;
+    ctl().enabled = mode !== 'eye';
     if (drag.moved) { undo.push(drag.before); save(); renderPanel(); tap = null; }
     else if (e.type === 'pointerup') {
       select(drag.picked);
@@ -302,11 +313,43 @@ const endDrag = (e) => {
       tap = twice ? null : { id: drag.picked, t: e.timeStamp, x: e.clientX, y: e.clientY };
       if (twice) rotate(90);
     }
-  } else if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) select(null);
+  } else if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5 && !drag.many) {
+    if (mode === 'eye' && !find(selected) && e.type === 'pointerup') { aim(e); walkTo(); } else select(null);
+  }
   drag = null; canvas.style.cursor = '';
 };
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
+
+// ───────── 문 앞에서: 눈높이로 둘러보고 걷기
+const canStand = (x, z) => x > 42 && x < ROOM.w - 28 && z > 28 && z < ROOM.d - 28
+  && ![...state.items.filter((it) => solved.get(it.id).y + it.h > 125).map((it) => bounds(footprint(it))), ...PILLARS].some((b) => x > b.x0 - 16 && x < b.x1 + 16 && z > b.z0 - 16 && z < b.z1 + 16);
+function step(dx, dz) { const p = persp.position; if (canStand(p.x + dx, p.z)) p.x += dx; if (canStand(p.x, p.z + dz)) p.z += dz; draw(); }
+const walk = (ahead, side) => { const s = Math.sin(gaze.yaw), c = Math.cos(gaze.yaw); step(-ahead * s + side * c, -ahead * c - side * s); };
+const held = new Set(); let last = 0;
+function stroll(now) { // 누르고 있는 방향키나 바닥을 눌러 정한 걸음을 이어 간다
+  const dt = Math.min(50, now - last) / 1000, on = (...k) => (k.some((c) => held.has(c)) ? 1 : 0); last = now;
+  const ahead = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), side = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft');
+  if (ahead || side) { strides.length = 0; walk(ahead * 170 * dt, side * 170 * dt); } else if (strides.length) { const g = strides[0], p = persp.position, dx = g.x - p.x, dz = g.z - p.z, k = Math.min(1, (260 * dt) / Math.hypot(dx, dz)); const x = p.x, z = p.z; step(dx * k, dz * k); if (k === 1 || (x === p.x && z === p.z)) strides.length = 0; }
+  if (mode === 'eye' && (held.size || strides.length)) requestAnimationFrame(stroll); else last = 0;
+}
+const go = () => { if (!last) { last = performance.now(); requestAnimationFrame(stroll); } };
+function walkTo() {
+  if (!ray.ray.intersectPlane(plane.set(UP, 0), hit)) return;
+  const p = persp.position; strides[0] = { x: p.x + (hit.x - p.x) * 0.92, z: p.z + (hit.z - p.z) * 0.92 }; go();
+}
+const fingers = new Map(); let pinch = 0;
+canvas.addEventListener('pointerdown', (e) => { fingers.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; if (drag && fingers.size > 1) drag.many = true; });
+canvas.addEventListener('pointermove', (e) => {
+  const f = fingers.get(e.pointerId); if (!f) return;
+  const dx = e.clientX - f[0], dy = e.clientY - f[1]; f[0] = e.clientX; f[1] = e.clientY;
+  if (mode !== 'eye' || drag?.id) return;
+  if (fingers.size > 1) { const [a, b] = [...fingers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) walk((d - pinch) * 0.6, 0); pinch = d; return; }
+  const k = ((persp.fov * Math.PI) / 180 / canvas.clientHeight); gaze.yaw += dx * k; gaze.pitch = Math.max(-1.35, Math.min(1.2, gaze.pitch + dy * k)); face();
+});
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { fingers.delete(e.pointerId); pinch = 0; });
+canvas.addEventListener('wheel', (e) => { if (mode !== 'eye') return; e.preventDefault(); walk(-Math.sign(e.deltaY) * Math.min(14, Math.abs(e.deltaY) * 0.22), 0); }, { passive: false });
+addEventListener('keyup', (e) => held.delete(e.code)); addEventListener('blur', () => held.clear());
 
 function moveTo(it, x, z, withIds2, snap) {
   const p = place(it, x, z, state.items, snap), dx = p.x - it.x, dz = p.z - it.z;
@@ -354,6 +397,7 @@ function doUndo() {
 addEventListener('keydown', (e) => {
   if (e.target.matches('input, textarea, select')) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); return doUndo(); }
+  if (mode === 'eye' && WALK.includes(e.code) && !e.metaKey && !e.ctrlKey && (!find(selected) || e.code.startsWith('Key'))) { e.preventDefault(); held.add(e.code); return go(); }
   if (!find(selected) || e.metaKey || e.ctrlKey) return;
   const n = e.shiftKey ? 10 : 1;
   const act = { ArrowLeft: () => nudge(-n, 0), ArrowRight: () => nudge(n, 0), ArrowUp: () => nudge(0, -n), ArrowDown: () => nudge(0, n),
@@ -475,6 +519,20 @@ addEventListener('beforeunload', (e) => { if (edited()) e.preventDefault(); });
 
 $('#decor').onchange = (e) => commit(() => { state.decor = e.target.checked; });
 
+// ───────── 실제처럼 보기: 보던 시점 그대로 화질만 바꾼다
+const makeReal = () => (real.view ??= createReal(renderer, { small: matchMedia('(pointer: coarse)').matches || innerWidth < 800, redraw: draw }));
+async function setReal(on) {
+  real.on = on; $('#real-btn').setAttribute('aria-pressed', on);
+  if (!on) return draw();
+  $('#real-btn').classList.add('busy');
+  try {
+    await makeReal().prepare();
+    if (real.on) { real.view.update(state, solved); await real.view.settled(); draw(); }
+  } catch (e) { console.warn(e); real.on = false; real.view = null; $('#real-btn').setAttribute('aria-pressed', false); toast('실제 모습을 그리지 못했습니다. 다시 눌러주세요'); }
+  $('#real-btn').classList.remove('busy');
+}
+$('#real-btn').onclick = () => setReal(!real.on);
+
 // 카펫 수량: 온장 + 가장자리 조각 (한 장에서 나오는 조각 수로 계산)
 const L = MAT.x1 - MAT.x0, D = MAT.z1 - MAT.z0, full = Math.floor(L / TILE) * Math.floor(D / TILE);
 const strip = (rest, run) => (rest ? Math.ceil(Math.ceil(run / TILE) / Math.floor(TILE / rest)) : 0);
@@ -490,5 +548,7 @@ board = initBoard({ $, el, toast, view, uploaded, leave, viewing: () => !!mine, 
 $('#viewing-save').hidden = !board;
 if (shared) view(shared, '공유받은 배치', '공유받은 배치의 사본');
 $('#loading').hidden = true; document.body.classList.remove('loading');
+// 별 버튼을 누르면 바로 보이도록 한가할 때 미리 준비해 둔다. 휴대폰은 무늬만 그려 둔다.
+attempt(() => { const v = makeReal(); v.paint().then(() => { if (!v.small) return new Promise((ok) => setTimeout(ok, 500)).then(() => v.warm(persp, state, solved)); }).catch(console.warn); });
 // 이미 열어둔 탭에 공유 링크를 붙여 넣으면 주소의 # 뒤만 바뀌므로 다시 읽는다.
 addEventListener('hashchange', () => { if (/^#[kp]=/.test(location.hash)) location.reload(); });

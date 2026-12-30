@@ -121,7 +121,7 @@ const legs = (g, w, d, h, t, m) => {
 
 const BUILD = {
   fridge(g, { w, d, h }) {
-    const body = mat('#7f8082', { metalness: 0.55, roughness: 0.38 }), split = h * 0.62;
+    const body = mat('#5f605e', { metalness: 0.55, roughness: 0.38 }), split = h * 0.62;
     box(g, w, h, d - 3, 0, 0, -1.5, body);
     box(g, w - 0.6, split - 3, 3, 0, 2, d / 2 - 1.5, body);
     box(g, w - 0.6, h - split - 1.5, 3, 0, split + 1, d / 2 - 1.5, body);
@@ -135,11 +135,11 @@ const BUILD = {
   },
   cooler(g, { w, d, h }) {
     box(g, w * 0.96, h * 0.84, d * 0.94, 0, 0, 0, '#2f5c93');
-    box(g, w, h * 0.16, d, 0, h * 0.84, 0, '#eef0f0');
-    for (const s of [-1, 1]) box(g, 2, h * 0.45, d * 0.5, s * (w / 2 - 1), h * 0.3, 0, '#eef0f0');
+    box(g, w, h * 0.16, d, 0, h * 0.84, 0, '#d3d5d4');
+    for (const s of [-1, 1]) box(g, 2, h * 0.45, d * 0.5, s * (w / 2 - 1), h * 0.3, 0, '#d3d5d4');
   },
   steelShelf: (g, s) => shelfUnit(g, s, '#8f9a80', STEEL_ROWS),
-  bookshelf: (g, s) => shelfUnit(g, s, '#4a4644', BOOKSHELF_ROWS),
+  bookshelf: (g, s) => shelfUnit(g, s, '#363230', BOOKSHELF_ROWS),
   lowTable(g, { w, d, h, color }) {
     box(g, w, 3, d, 0, h - 3, 0, color || woodMat());
     legs(g, w * 0.92, d * 0.9, h - 3, 4.5, mat('#ecebe6'));
@@ -214,7 +214,7 @@ export function dispose(root) {
 }
 
 // 학실 벽의 흰색. 조명만으로는 흰 벽이 회색으로 어두워져서 스스로 조금 밝게 한다. 가구와 바닥 색에는 영향이 없다.
-const white = (glow = 0.06, extra = {}) => mat('#ffffff', { roughness: 0.95, emissive: '#ffffff', emissiveIntensity: glow, ...extra });
+const white = (glow = 0.06, extra = {}) => mat('#fdfdfb', { roughness: 0.95, emissive: '#fdfdfb', emissiveIntensity: glow + 0.22, ...extra });
 
 export function buildRoom() {
   const room = new THREE.Group();
@@ -281,13 +281,13 @@ export function buildRoom() {
   // 평면도 위쪽 벽: 안내판, 코르크보드 2개 (위치·크기 추정)
   const top = wall((c) => c.z > 0, W, (g) => g.position.set(W / 2, 0, 0), 0.06);
   const tx = (x) => x - W / 2;
-  panel(top.d, tx(125), 118, 60, 88, 1, '#4a2030'); panel(top.d, tx(125), 123, 52, 78, 1.4, '#f6f6f3');
-  for (const x of [290, 425]) { panel(top.d, tx(x), 135, 115, 85, 1, '#b99a68'); panel(top.d, tx(x), 139, 107, 77, 1.4, '#b07f4c'); }
+  panel(top.d, tx(125), 118, 60, 88, 1, '#4a2030'); panel(top.d, tx(125), 123, 52, 78, 1.4, white());
+  for (const x of [290, 425]) { panel(top.d, tx(x), 135, 115, 85, 1, '#e8c48a'); panel(top.d, tx(x), 139, 107, 77, 1.4, '#e3a866'); }
 
   // 아래쪽 벽: 화이트보드, 옷걸이 (추정)
   const bottom = wall((c) => c.z < D, W, (g) => { g.position.set(W / 2, 0, D); g.rotation.y = Math.PI; });
   const bx = (x) => W / 2 - x;
-  panel(bottom.d, bx(250), 110, 94, 74, 1, '#b9bcbd'); panel(bottom.d, bx(250), 113, 88, 68, 1.4, '#fbfbf8');
+  panel(bottom.d, bx(250), 110, 94, 74, 1, '#b9bcbd'); panel(bottom.d, bx(250), 113, 88, 68, 1.4, white());
   panel(bottom.d, bx(385), 170, 90, 4, 1, '#a8703c');
   for (let i = 0; i < 5; i++) box(bottom.d, 2.5, 2.5, 7, bx(349 + i * 18), 171, 4, '#a8703c').castShadow = false; // 벽을 숨겨도 바닥에 점 그림자가 남지 않게
 
@@ -305,8 +305,8 @@ export function buildRoom() {
   const left = wall((c) => c.x > 0, D, (g) => { g.position.set(0, 0, D / 2); g.rotation.y = Math.PI / 2; });
   const lz = (z) => D / 2 - z;
   const ww = WINDOW.z1 - WINDOW.z0, wm = lz((WINDOW.z0 + WINDOW.z1) / 2);
-  panel(left.g, wm, WINDOW.y0, ww, WINDOW.h, 0.5, '#d9dde0');
-  const glass = mat('#9fbccb', { roughness: 0.15, metalness: 0.1 });
+  panel(left.g, wm, WINDOW.y0, ww, WINDOW.h, 0.5, '#f4f7f8');
+  const glass = mat('#3a4042', { roughness: 0.15 }); // 실제처럼 보기와 같은 밤 창문
   for (const s of [-1, 1]) {
     panel(left.g, wm + (s * ww) / 4, WINDOW.y0 + 5, ww / 2 - 8, 58, 1.2, glass);
     panel(left.g, wm + (s * ww) / 4, WINDOW.y0 + 69, ww / 2 - 8, WINDOW.h - 75, 1.2, glass);
@@ -330,8 +330,12 @@ export function buildRoom() {
   corner(right.g, rz(PILLARS[1].z0), rz(PILLARS[1].z0 - 12));
   corner(left.g, lz(PILLARS[0].z0), lz(PILLARS[0].z0 - 12));
 
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), white(0.26));
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), white(0));
   ceil.rotation.x = Math.PI / 2; ceil.position.set(W / 2, H, D / 2); room.add(ceil);
+  for (const x of [135, 345, 565]) { // 천장 조명
+    const lamp = new THREE.Mesh(new THREE.PlaneGeometry(121, 30), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+    lamp.rotation.x = Math.PI / 2; lamp.position.set(x, H - 0.5, D / 2); room.add(lamp);
+  }
 
   return { room, molding, walls, pillarMats, decor: [top.d, bottom.d, right.d] };
 }

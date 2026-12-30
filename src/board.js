@@ -26,9 +26,8 @@ const docId = async (title) => [...new Uint8Array(await crypto.subtle.digest('SH
 export function initBoard({ $, el, toast, serialize, view, uploaded, leave, viewing }) {
   if (!config) return;
   const key = readKey();
-  $('#board').hidden = false;
-  $('#board-locked').hidden = !!key; $('#board-open').hidden = !key;
   if (!key) return;
+  $('#board').hidden = $('#board-help').hidden = false;
 
   try { localStorage.removeItem('haksil-board-author'); } catch { /* 예전 버전이 기억하던 이름을 지운다 */ }
   const app = initializeApp(config), auth = initializeAuth(app, { persistence: browserLocalPersistence }), db = getFirestore(app);
@@ -41,7 +40,7 @@ export function initBoard({ $, el, toast, serialize, view, uploaded, leave, view
   let current = null; // 지금 보고 있는 목록 항목
   let titles = []; // 목록에 있는 배치 이름
   const denied = (e) => !!e.code?.includes('permission-denied');
-  const explain = (e) => (denied(e) ? '학생회 링크가 바뀌었거나 맞지 않습니다. 새 링크를 받아 다시 들어와 주세요.'
+  const explain = (e) => (denied(e) ? '목록을 열 수 없습니다. 받은 주소로 다시 들어와 주세요.'
     : '연결하지 못했습니다. 인터넷을 확인하고 둥근 화살표를 눌러주세요.');
 
   // 지금 화면에 있는 배치를 목록에서 표시하고, 올리기 버튼이 무엇을 올리는지 알려준다.

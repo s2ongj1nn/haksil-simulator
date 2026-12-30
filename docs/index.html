@@ -15,6 +15,9 @@ body{font:15px/1.5 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sa
 #loading{position:absolute;inset:0;display:grid;place-content:center;margin:0;color:#3c4855}
 .loading #panel,.loading .bar{visibility:hidden}
 #view{width:100%;height:100%;display:block;touch-action:none;outline:none}
+#real-btn{padding:0;width:44px;display:grid;place-items:center}#real-btn path{fill:url(#star);stroke:url(#star);stroke-width:1.5;stroke-linejoin:round}
+#real-btn[aria-pressed=true]{background:var(--navy);border-color:var(--navy)}#real-btn[aria-pressed=true] path{fill:url(#star-on);stroke:url(#star-on)}
+#real-btn.busy svg{animation:glint 1s ease-in-out infinite alternate}@keyframes glint{to{transform:scale(.72) rotate(45deg);opacity:.65}}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #labels span{position:absolute;left:0;top:0;white-space:nowrap;font-size:12px;line-height:1.3;border-radius:4px;padding:2px 6px}
 #labels .name{background:rgba(29,39,51,.84);color:#fff}
@@ -26,7 +29,7 @@ body{font:15px/1.5 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sa
 .seg button{position:relative;border:0;border-radius:7px;background:none;min-height:36px;transition:color .2s}
 #thumb{position:absolute;top:2px;bottom:2px;left:0;border-radius:7px;background:#fff;box-shadow:0 1px 4px rgba(20,30,45,.28);transition:transform .32s cubic-bezier(.3,1.15,.4,1),width .32s cubic-bezier(.3,1.15,.4,1)}
 .loading #thumb{transition:none}
-@media (prefers-reduced-motion:reduce){#thumb,.seg button{transition:none}#board-refresh.spin svg{animation:none}}
+@media (prefers-reduced-motion:reduce){#thumb,.seg button{transition:none}#board-refresh.spin svg,#real-btn.busy svg{animation:none}}
 button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
 button:hover{background:var(--soft)}
 button[data-mode]{color:#3c4855}button[data-mode]:hover{background:none;color:var(--ink)}button[data-mode][aria-pressed=true]{color:var(--navy);-webkit-text-stroke:.35px}
@@ -98,6 +101,7 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
     <div class="seg" role="group" aria-label="보는 방향"><i id="thumb"></i>
       <button type="button" data-mode="3d">입체</button><button type="button" data-mode="plan">평면도</button><button type="button" data-mode="eye">문 앞에서</button>
     </div>
+    <button type="button" id="real-btn" aria-pressed="false" aria-label="실제처럼 보기"><svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><defs><linearGradient id="star" x1=".12" y1=".05" x2=".88" y2=".95"><stop offset="0" stop-color="#16294a"/><stop offset=".42" stop-color="#3d6596"/><stop offset=".7" stop-color="#b87d4a"/><stop offset="1" stop-color="#e7bd84"/></linearGradient><linearGradient id="star-on" x1=".12" y1=".05" x2=".88" y2=".95"><stop offset="0" stop-color="#fff"/><stop offset=".45" stop-color="#f3dcbb"/><stop offset="1" stop-color="#d09457"/></linearGradient></defs><path d="M12 2C12.900 7.600 16.400 11.100 22 12C16.400 12.900 12.900 16.400 12 22C11.100 16.400 7.600 12.900 2 12C7.600 11.100 11.100 7.600 12 2Z"/></svg></button>
     <button type="button" id="undo">되돌리기</button>
     <button type="button" id="reset" title="지금 학실의 가구 배치로 되돌립니다">처음으로</button>
   </div>
@@ -113,7 +117,6 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
   <section id="editor" hidden></section>
   <section id="board" hidden>
     <h2>배치 목록</h2>
-    <p id="board-locked" class="note">학생회 전용 링크로 들어오면 서로의 배치를 보고 내 배치도 올릴 수 있습니다. 링크 없이 옮긴 배치는 이 기기에만 저장됩니다.</p>
     <div id="board-open">
       <button type="button" id="board-refresh" aria-label="목록 다시 불러오기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4.5V11h-6.5"/></svg></button>
       <button type="button" id="board-mine"><span>내 배치</span><small>이 기기에 자동 저장 · 올리기 전에는 나만 봅니다</small></button>
@@ -145,16 +148,17 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
       <li>세면대는 공사로 원래 자리에 복구한 모습을 가정했고, 위치와 크기는 추정입니다. 접이식 매트리스는 가로·세로만 실측이고, 두께와 반으로 접는 방식은 추정입니다.</li>
       <li>책장 속 물건은 정리한 모습을 보여주는 예시입니다.</li>
       <li>전자레인지, 아이스박스, 수납함은 끌어서 냉장고, 책장, 테이블, 창틀 위에 올려놓을 수 있습니다. 아래 가구를 옮기면 위에 있는 물건도 따라갑니다.</li>
+      <li>별 모양 버튼을 누르면 보던 시점 그대로 실제 모습에 가깝게 보여줍니다. 돌려 보기, 확대, 가구 옮기기도 똑같이 됩니다. 다시 누르면 간단한 모습으로 돌아옵니다.</li>
+      <li>‘문 앞에서’는 눈높이로 보는 화면입니다. 빈 곳을 끌면 둘러보고, 바닥을 누르거나 방향키(WASD), 휠, 두 손가락으로 걸어다닙니다.</li>
       <li>주황색 부채꼴은 문이 열리는 자리입니다.</li>
       <li>가구를 더블클릭하거나 두 번 연달아 터치하면 90° 회전합니다.</li>
       <li>방향키 1cm 이동(Shift는 10cm), R 회전, Delete 삭제, Ctrl/⌘+Z 되돌리기. Alt를 누르고 끌면 벽에 붙지 않습니다.</li>
       <li>옮긴 배치는 이 기기의 브라우저에 자동 저장됩니다. ‘처음으로’를 누르면 지금 학실의 가구 배치로 돌아갑니다.</li>
-      <li>목록에는 배치 이름과 올린 날짜만 보이고, 올린 사람은 나오지 않습니다. 이미 있는 이름으로는 올릴 수 없습니다.</li>
-      <li>목록에 올린 배치는 고칠 수 없습니다. 바꾸려면 새로 올리고 예전 것을 지우세요. 삭제는 올린 기기에서만 됩니다.</li>
+      <li id="board-help" hidden>목록에는 배치 이름과 올린 날짜만 보입니다. 올린 배치는 고칠 수 없으니, 바꾸려면 새로 올리고 예전 것을 지우세요. 삭제는 올린 기기에서만 됩니다.</li>
       <li>몰딩 색은 화면 비교용이라 실물과 다를 수 있습니다.</li>
     </ul>
   </details>
 </aside>
-<script onerror="document.getElementById('loading').textContent='불러오지 못했습니다. 인터넷을 확인하고 페이지를 다시 열어주세요.'" src="app.js?v=bd7883f2f7"></script>
+<script onerror="document.getElementById('loading').textContent='불러오지 못했습니다. 인터넷을 확인하고 페이지를 다시 열어주세요.'" src="app.js?v=beb77f56d9"></script>
 </body>
 </html>
