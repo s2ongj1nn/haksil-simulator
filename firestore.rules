@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 학생회 전용 링크의 키가 곧 boards 문서의 이름이다. 키는 여기나 코드에 적지 않는다.
+    // boards 자체는 아무도 읽을 수 없어 키를 알아낼 수 없고, 문서를 지우면 그 키는 바로 막힌다.
+    match /boards/{key} {
+      allow read, write: if false;
+
+      match /layouts/{id} {
+        function open() {
+          return exists(/databases/$(database)/documents/boards/$(key));
+        }
+        function text(v, max) {
+          return v is string && v.size() > 0 && v.size() <= max;
+        }
+        allow get: if open();
+        allow list: if open() && request.query.limit <= 100;
+        allow create: if open() && request.auth != null
+          && request.resource.data.keys().hasOnly(['title', 'author', 'data', 'uid', 'at'])
+          && text(request.resource.data.title, 30)
+          && text(request.resource.data.author, 20)
+          && text(request.resource.data.data, 20000)
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow update: if false;
+        allow delete: if open() && request.auth != null && resource.data.uid == request.auth.uid;
+      }
+    }
+  }
+}

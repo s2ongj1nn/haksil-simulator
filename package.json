@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --minify --format=iife --outfile=docs/app.js",
+    "build": "esbuild src/main.js --bundle --minify --format=iife --define:EMULATOR=false --outfile=docs/app.js",
     "test": "node --test"
   },
   "dependencies": {
+    "firebase": "^13.5.1",
     "three": "^0.188.0"
   },
   "devDependencies": {

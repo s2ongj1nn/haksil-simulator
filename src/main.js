@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ROOM, MAT, DOOR, SINK, TILE, MOLDINGS, TYPES, CURRENT, CATALOG } from './data.js';
 import { solve, carried, problems, gaps, place, foldTable, foldMattress, DOOR_SWING } from './layout.js';
 import { buildItem, buildRoom, dispose } from './models.js';
+import { initBoard } from './board.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -27,7 +28,8 @@ function sanitize(raw) {
   }));
   return { items: withIds(items), molding: MOLDINGS.some(([n]) => n === raw.molding) ? raw.molding : '01', decor: raw.decor !== false };
 }
-const encode = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ ...s, items: s.items.map(({ id, ...i }) => i) }))))
+const serialize = (s) => JSON.stringify({ ...s, items: s.items.map(({ id, ...i }) => i) });
+const encode = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(serialize(s))))
   .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const decode = (t) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
 const attempt = (f) => { try { return f(); } catch { return null; } };
@@ -40,7 +42,8 @@ if (shared && saved) undo.push(JSON.stringify(saved));
 else if (old) undo.push(JSON.stringify(old));
 
 const snapshot = () => { undo.push(JSON.stringify(state)); if (undo.length > 60) undo.shift(); };
-const save = () => attempt(() => localStorage.setItem(KEY, JSON.stringify(state)));
+let mine = null; // 남의 배치를 구경하는 동안 내 배치를 보관한다. 이때는 저장하지 않는다.
+const save = () => mine || attempt(() => localStorage.setItem(KEY, JSON.stringify(state)));
 const find = (id) => state.items.find((i) => i.id === id);
 
 // ───────── 장면
@@ -369,6 +372,37 @@ $('#share').onclick = async () => {
   const url = `${location.href.split('#')[0]}#p=${encode(state)}`;
   try { await navigator.clipboard.writeText(url); toast('이 배치가 담긴 링크를 복사했습니다'); } catch { prompt('링크를 복사하세요', url); }
 };
+// 남의 배치 구경하기: 사본이라 마음껏 옮겨도 원본과 내 배치는 그대로다.
+let clean = 0; // 마지막으로 열거나 올린 시점의 되돌리기 개수. 다르면 옮겨본 내용이 있다.
+const discard = () => !mine || undo.length === clean || confirm('옮겨본 내용은 아직 올리지 않았습니다. 버리고 넘어갈까요?');
+function show(next) { state = next; selected = null; sync(); renderPanel(); }
+function view(data, title, author) {
+  const next = attempt(() => sanitize(JSON.parse(data)));
+  if (!next) return false;
+  if (!discard()) return true;
+  mine ??= { state, undo };
+  undo = []; clean = 0; show(next); named(title, author);
+  return true;
+}
+function named(title, author) {
+  $('#viewing').hidden = false; $('#viewing').dataset.title = title;
+  $('#viewing-name').textContent = `${author} 님의 '${title}' 사본입니다. 옮겨도 원본은 그대로입니다.`;
+}
+function uploaded(title, author) { if (mine) { clean = undo.length; named(title, author); } }
+function leave(keep) {
+  if (!keep && !discard()) return;
+  const back = mine; mine = null; $('#viewing').hidden = true;
+  if (keep) { undo = [...back.undo, JSON.stringify(back.state)]; save(); toast('내 배치로 가져왔습니다. 되돌리기로 취소할 수 있습니다'); }
+  else { undo = back.undo; show(back.state); }
+}
+$('#viewing-back').onclick = () => leave(false);
+$('#viewing-keep').onclick = () => leave(true);
+$('#viewing-save').onclick = () => {
+  const input = $('#board-form').title;
+  input.value = `${$('#viewing').dataset.title.slice(0, 26)} 수정안`;
+  input.scrollIntoView({ block: 'center' }); input.focus(); input.select();
+};
+
 $('#decor').onchange = (e) => commit(() => { state.decor = e.target.checked; });
 
 // 카펫 수량: 온장 + 가장자리 조각 (한 장에서 나오는 조각 수로 계산)
@@ -383,3 +417,6 @@ new ResizeObserver(resize).observe(canvas);
 sync(); renderPanel(); setMode('3d');
 if (shared) toast('공유받은 배치를 열었습니다');
 else if (old) toast('학실 구조가 고쳐져 새 기본 배치로 시작합니다. 되돌리기를 누르면 이전 배치가 나옵니다');
+initBoard({ $, el, toast, view, uploaded, serialize: () => serialize(state) });
+// 이미 열어둔 탭에 공유 링크를 붙여 넣으면 주소의 # 뒤만 바뀌므로 다시 읽는다.
+addEventListener('hashchange', () => { if (/^#[kp]=/.test(location.hash)) location.reload(); });

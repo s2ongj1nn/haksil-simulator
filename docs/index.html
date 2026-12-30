@@ -58,6 +58,13 @@ small{color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}#catalog
 #moldings button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--navy)}
 dl{margin:10px 0 0;font-size:14px}dt{color:var(--sub);font-size:13px}dd{margin:0 0 8px}
 .check{display:flex;gap:8px;align-items:center;min-height:40px;font-size:14px}
+#board-list{list-style:none;margin:0;padding:0;max-height:260px;overflow-y:auto}
+#board-list li{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line)}
+#board-list li>button:first-child{flex:1;min-width:0;border:0;border-radius:0;text-align:left;padding:8px 6px;font-size:14px}
+#board-list small{display:block}#board-list span{overflow-wrap:anywhere}
+#board-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}#board-form button{font-size:14px}#board-form button:disabled{opacity:.5}
+#viewing{position:absolute;left:14px;right:14px;bottom:14px;margin:auto;width:fit-content;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 14px;font-size:14px;font-weight:600}
+#viewing:not([hidden])~#toast{bottom:84px}
 details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;min-height:32px}details ul{padding-left:18px;margin:4px 0}
 #toast,#nogl{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:10px 16px;font-size:14px;width:max-content;max-width:90%}
 @media (max-width:800px){
@@ -81,6 +88,7 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
     <button type="button" id="share">링크 복사</button>
     <button type="button" id="reset">현재 배치로</button>
   </div>
+  <div id="viewing" hidden><span id="viewing-name"></span><button type="button" id="viewing-save">새 이름으로 올리기</button><button type="button" id="viewing-keep">내 배치로 가져오기</button><button type="button" id="viewing-back">내 배치로 돌아가기</button></div>
   <p id="toast" role="status" hidden></p>
   <p id="nogl" hidden>이 브라우저에서는 3D(WebGL)를 켤 수 없습니다. 다른 브라우저로 열어주세요.</p>
 </main>
@@ -89,6 +97,20 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
   <p id="status"></p>
   <p id="hint">가구를 끌면 옮겨지고, 누르면 크기와 방향을 바꿀 수 있습니다. 빈 곳을 끌면 시점이 움직입니다.</p>
   <section id="editor" hidden></section>
+  <section id="board" hidden>
+    <h2>배치 목록</h2>
+    <p id="board-locked" class="note">학생회 링크로 들어오면 서로의 배치를 구경하고 올릴 수 있습니다.</p>
+    <div id="board-open">
+      <ul id="board-list"></ul>
+      <p id="board-note" class="note" role="status"></p>
+      <form id="board-form">
+        <input type="text" name="title" maxlength="30" placeholder="배치 이름" aria-label="배치 이름" required>
+        <input type="text" name="author" maxlength="20" placeholder="올린 사람" aria-label="올린 사람" required>
+        <button type="submit">지금 배치 올리기</button>
+        <button type="button" id="board-refresh">새로고침</button>
+      </form>
+    </div>
+  </section>
   <h2>가구 추가</h2>
   <div id="catalog"></div>
   <h2>놓인 가구</h2>
