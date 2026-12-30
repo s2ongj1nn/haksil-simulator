@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>학실 배치 시뮬레이터</title>
+<meta name="description" content="학실 가구를 3D로 옮겨보는 배치 시뮬레이터">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%232f4868'/%3E%3Cpath d='M3 3h5v4H3zM9 9h4v4H9z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{--navy:#2b4362;--ink:#1d2733;--sub:#5a6674;--line:#d8dde2;--bg:#fff;--soft:#f3f5f7;--red:#b92c14}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{font:15px/1.5 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100dvh;word-break:keep-all}
+#stage{position:relative;overflow:hidden;min-height:0}
+#view{width:100%;height:100%;display:block;touch-action:none;outline:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#labels span{position:absolute;left:0;top:0;white-space:nowrap;font-size:12px;line-height:1.3;border-radius:4px;padding:2px 6px}
+#labels .name{background:rgba(29,39,51,.84);color:#fff}
+#labels .gap{background:#ffb000;color:#2a1d00;font-weight:700}
+#labels .dim{color:#3c4855;font-weight:600}
+.bar{position:absolute;top:14px;left:14px;right:14px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
+.bar>*{pointer-events:auto}
+.seg{display:flex;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0}
+button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{background:var(--soft)}
+button[data-mode][aria-pressed=true]{background:var(--navy);color:#fff}
+:focus-visible{outline:3px solid #ffb000;outline-offset:1px}
+#panel{border-left:1px solid var(--line);overflow-y:auto;padding:18px 18px 32px;min-height:0}
+h1{font-size:19px;margin:0}
+h2{font-size:15px;margin:26px 0 8px}
+#status{margin:2px 0 14px;font-size:14px;color:var(--sub)}#status.bad,.warn{color:var(--red);font-weight:600}
+.warn{margin:8px 0 0;font-size:14px}.warn:empty{display:none}
+#editor,#hint{background:var(--soft);border-radius:10px;padding:14px;margin:0}
+#hint{color:var(--sub);font-size:14px}
+.head{display:flex;align-items:center;gap:8px}
+input[type=text],input[type=number]{font:inherit;color:inherit;width:100%;min-width:0;border:1px solid var(--line);border-radius:6px;padding:7px 8px;background:#fff}
+.title{font-weight:700}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.nums label{font-size:13px;color:var(--sub)}
+.row{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
+.note{font-size:13px;color:var(--sub);margin:10px 0 0}
+.link{border:0;background:none;padding:0;min-height:0;text-decoration:underline;color:var(--navy);font-size:13px}
+.wide{width:100%;margin-top:8px}
+.danger{color:var(--red)}
+.badge{font-size:12px;border-radius:4px;padding:1px 6px;white-space:nowrap;background:#e1e6eb;color:#3c4855}
+.badge.est{background:#ffe7ad;color:#5c4100}.badge.new{background:#d5e4f6;color:#1f4370}
+#catalog{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+#catalog button{text-align:left;padding:7px 10px;font-size:14px;line-height:1.35}
+small{color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}#catalog small{display:block}
+#list{list-style:none;margin:0;padding:0}
+#list li+li{border-top:1px solid var(--line)}
+#list button{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:0;padding:8px 6px;font-size:14px;text-align:left}
+#list button>span:first-child{flex:1}
+#list button[aria-pressed=true]{background:#e6edf5}#list .bad>span:first-child{color:var(--red);font-weight:600}
+#moldings{display:flex;flex-wrap:wrap;gap:6px}
+#moldings button{width:40px;height:40px;padding:0;border:1px solid rgba(0,0,0,.2)}
+#moldings button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--navy)}
+dl{margin:10px 0 0;font-size:14px}dt{color:var(--sub);font-size:13px}dd{margin:0 0 8px}
+.check{display:flex;gap:8px;align-items:center;min-height:40px;font-size:14px}
+details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;min-height:32px}details ul{padding-left:18px;margin:4px 0}
+#toast,#nogl{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:10px 16px;font-size:14px;width:max-content;max-width:90%}
+@media (max-width:800px){
+ body{grid-template-columns:1fr;grid-template-rows:46dvh minmax(0,1fr)}
+ #panel{border-left:0;border-top:1px solid var(--line);padding:14px 14px 32px}
+ #labels span{font-size:10px;padding:1px 4px}
+ .bar{top:8px;left:8px;right:8px;gap:6px}.bar button{padding:6px 9px;font-size:14px}
+ input[type=text],input[type=number]{font-size:16px}
+}
+</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="view" aria-label="학실 3D 화면. 가구 목록에서 고른 뒤 방향키로도 옮길 수 있습니다"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div class="bar">
+    <div class="seg" role="group" aria-label="보는 방향">
+      <button type="button" data-mode="3d">입체</button><button type="button" data-mode="plan">평면도</button><button type="button" data-mode="eye">문 앞에서</button>
+    </div>
+    <button type="button" id="undo">되돌리기</button>
+    <button type="button" id="share">링크 복사</button>
+    <button type="button" id="reset">현재 배치로</button>
+  </div>
+  <p id="toast" role="status" hidden></p>
+  <p id="nogl" hidden>이 브라우저에서는 3D(WebGL)를 켤 수 없습니다. 다른 브라우저로 열어주세요.</p>
+</main>
+<aside id="panel">
+  <h1>학실 배치 시뮬레이터</h1>
+  <p id="status"></p>
+  <p id="hint">가구를 끌면 옮겨지고, 누르면 크기와 방향을 바꿀 수 있습니다. 빈 곳을 끌면 시점이 움직입니다.</p>
+  <section id="editor" hidden></section>
+  <h2>가구 추가</h2>
+  <div id="catalog"></div>
+  <h2>놓인 가구</h2>
+  <ul id="list"></ul>
+  <h2>바닥</h2>
+  <div>몰딩 색상 <strong id="moldname"></strong></div>
+  <div id="moldings"></div>
+  <dl>
+    <dt>네이비 타일카페트 50×50cm</dt><dd id="tiles"></dd>
+    <dt>PVC 몰딩 1.4×2.9×120cm</dt><dd id="pieces"></dd>
+  </dl>
+  <label class="check"><input type="checkbox" id="decor"> 벽에 걸린 게시판·거울 보기</label>
+  <details>
+    <summary>치수와 조작 안내</summary>
+    <ul>
+      <li>숫자 단위는 모두 cm입니다. 노란 숫자는 가장 가까운 벽이나 가구까지의 거리입니다.</li>
+      <li>방·기둥·창문 크기와 ‘실측’ 가구는 손으로 잰 평면도 값입니다. ‘추정’ 가구, 문, 창틀 높이, 천장 높이, 벽 게시물은 영상을 보고 어림했습니다.</li>
+      <li>세면대는 공사로 원래 자리에 복구한 모습을 가정했고, 위치와 크기는 추정입니다. 테이블을 펼친 높이도 추정이니 직접 고쳐주세요.</li>
+      <li>주황색 부채꼴은 문이 열리는 자리입니다.</li>
+      <li>방향키 1cm 이동(Shift는 10cm), R 회전, Delete 삭제, Ctrl/⌘+Z 되돌리기. Alt를 누르고 끌면 벽에 붙지 않습니다.</li>
+      <li>배치는 이 브라우저에 자동 저장됩니다. 몰딩 색은 화면 비교용이라 실물과 다를 수 있습니다.</li>
+    </ul>
+  </details>
+</aside>
+<script src="app.js"></script>
+</body>
+</html>
