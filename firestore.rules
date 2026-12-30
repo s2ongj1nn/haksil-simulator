@@ -15,10 +15,12 @@ service cloud.firestore {
         }
         allow get: if open();
         allow list: if open() && request.query.limit <= 100;
+        // 문서 이름이 배치 이름의 해시라서, 같은 이름은 동시에 올려도 먼저 온 하나만 만들어진다.
         allow create: if open() && request.auth != null
-          && request.resource.data.keys().hasOnly(['title', 'author', 'data', 'uid', 'at'])
+          && request.resource.data.keys().hasOnly(['title', 'data', 'uid', 'at'])
           && text(request.resource.data.title, 30)
-          && text(request.resource.data.author, 20)
+          && request.resource.data.title == request.resource.data.title.trim()
+          && id == hashing.sha256(request.resource.data.title.lower()).toHexString().lower()
           && text(request.resource.data.data, 20000)
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.at == request.time;

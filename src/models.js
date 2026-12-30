@@ -242,10 +242,10 @@ export function buildRoom() {
 
   // 앞쪽 벽을 숨길 때 기둥이 방을 가리지 않도록 투명도를 바꾼다.
   // 벽과 같은 흰색이다. 옆면만 살짝 낮추고, 얇은 모서리 선과 벽 쪽 옅은 그림자로 튀어나온 것을 알린다.
-  const front = white(0.15, { transparent: true }), side = white(0.05, { transparent: true }), skirt = mat('#4b4142', { transparent: true });
+  const front = white(0.15, { transparent: true }), side = white(0.09, { transparent: true }), skirt = mat('#4b4142', { transparent: true });
   const cap = mat('#c3c8c6', { transparent: true }); // 평면도에서 보이는 윗면
   const pillarMats = [front, side, cap, skirt];
-  const edgeMat = new THREE.LineBasicMaterial({ color: '#a3a9a7' });
+  const edgeMat = new THREE.LineBasicMaterial({ color: '#c3c8c6' });
   for (const p of PILLARS) {
     box(room, p.x1 - p.x0, H, p.z1 - p.z0, (p.x0 + p.x1) / 2, 0, (p.z0 + p.z1) / 2, [front, front, cap, cap, side, side]).castShadow = false;
     const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(p.x1 - p.x0, H, p.z1 - p.z0)), edgeMat);
@@ -315,7 +315,7 @@ export function buildRoom() {
   // 기둥이 벽과 만나는 구석의 옅은 그림자. 진한 쪽(x0)에서 옅은 쪽(x1)으로 번진다.
   const fade = canvasTexture(64, 1, (c) => {
     const g = c.createLinearGradient(0, 0, 64, 0);
-    g.addColorStop(0, 'rgba(60,66,70,.34)'); g.addColorStop(0.35, 'rgba(60,66,70,.13)'); g.addColorStop(1, 'rgba(60,66,70,0)');
+    g.addColorStop(0, 'rgba(70,76,80,.10)'); g.addColorStop(0.35, 'rgba(70,76,80,.04)'); g.addColorStop(1, 'rgba(60,66,70,0)');
     c.fillStyle = g; c.fillRect(0, 0, 64, 1);
   });
   fade.wrapS = THREE.ClampToEdgeWrapping;
@@ -325,10 +325,10 @@ export function buildRoom() {
     if (x1 < x0) m.rotation.z = Math.PI;
     g.add(m);
   };
-  corner(bottom.g, bx(PILLARS[0].x1), bx(PILLARS[0].x1 + 34));
-  corner(bottom.g, bx(PILLARS[1].x0), bx(PILLARS[1].x0 - 34));
-  corner(right.g, rz(PILLARS[1].z0), rz(PILLARS[1].z0 - 14));
-  corner(left.g, lz(PILLARS[0].z0), lz(PILLARS[0].z0 - 34));
+  corner(bottom.g, bx(PILLARS[0].x1), bx(PILLARS[0].x1 + 12));
+  corner(bottom.g, bx(PILLARS[1].x0), bx(PILLARS[1].x0 - 12));
+  corner(right.g, rz(PILLARS[1].z0), rz(PILLARS[1].z0 - 12));
+  corner(left.g, lz(PILLARS[0].z0), lz(PILLARS[0].z0 - 12));
 
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), white(0.26));
   ceil.rotation.x = Math.PI / 2; ceil.position.set(W / 2, H, D / 2); room.add(ceil);

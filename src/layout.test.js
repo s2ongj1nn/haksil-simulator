@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CURRENT, PILLARS, SILL, SINK, ROOM } from './data.js';
-import { solve, problems, bounds, footprint, gaps, place, carried, foldTable, foldMattress } from './layout.js';
+import { solve, problems, bounds, footprint, gaps, place, carried, foldTable, foldMattress, landing } from './layout.js';
 
 const items = CURRENT.map((i, n) => ({ ...i, id: n + 1 }));
 const by = (l, name) => l.find((i) => i.name.startsWith(name));
@@ -99,4 +99,15 @@ test('모든 가구의 네 방향 거리선 끝은 벽이나 이름 붙은 물�
       && (k < 2 ? [b.x0, b.x1].some((e) => Math.abs(e - x) < 0.01) : [b.z0, b.z1].some((e) => Math.abs(e - z) < 0.01)));
     assert.ok(touches, `${it.name} ${g.dir} → ${g.name}`);
   });
+});
+
+test('전자레인지는 냉장고와 따로 다른 가구 위나 바닥에 내려놓을 수 있다', () => {
+  const m = by(items, '전자'), s = solve(items), to = (x, z) => landing(m, () => ({ x, z }), items, s);
+  assert.equal(to(56.5, 33).y, 126.4); // 냉장고
+  assert.equal(to(642, 24).y, 190); // 철제 책장
+  assert.equal(to(215, 75).y, 34.4); // 좌식 테이블
+  assert.equal(to(15, 150).y, 80); // 창틀
+  assert.equal(to(420, 120).y, 1.4); // 카펫
+  assert.equal(to(600, 150).y, 0); // 현관
+  assert.equal(landing(by(items, '냉장'), () => ({ x: 215, z: 75 }), items, s).y, 1.4); // 냉장고는 테이블 위에 못 올린다
 });

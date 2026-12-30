@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ROOM, MAT, DOOR, PILLARS, SINK, TILE, MOLDINGS, TYPES, CURRENT, CATALOG } from './data.js';
-import { solve, carried, problems, gaps, place, foldTable, foldMattress, DOOR_SWING } from './layout.js';
+import { solve, carried, problems, gaps, place, foldTable, foldMattress, landing, DOOR_SWING } from './layout.js';
 import { buildItem, buildRoom, dispose } from './models.js';
 import { initBoard } from './board.js';
 
@@ -178,7 +178,7 @@ function drawLabels() {
   if (mode === 'plan') {
     // 겹쳐 놓인 물건은 맨 아래 물건의 이름표에 함께 적는다.
     for (const it of state.items) if (solved.get(it.id).base === null) {
-      const up = carried(it.id, solved).map((id) => find(id).name);
+      const up = carried(it.id, solved).filter((id) => id !== selected).map((id) => find(id).name);
       // 좁은 화면에서는 짧게 적는다.
       const name = narrow ? it.name.replace(/^접이식 /, '') : it.name;
       at(it.x, 0, it.z, narrow && up.length ? `${name} +${up.length}` : [name, ...up].join(' + '), it.id === selected ? 'name on' : 'name');
@@ -188,6 +188,7 @@ function drawLabels() {
     at(ROOM.w - 34, 0, (DOOR.z0 + DOOR.z1) / 2 + 10, '문', 'dim'); at(14, 0, 125, '창틀', 'dim');
     at((SINK.x0 + SINK.x1) / 2, 0, (SINK.z0 + SINK.z1) / 2, '세면대', 'dim');
     for (const c of PILLARS) at((c.x0 + c.x1) / 2, 0, (c.z0 + c.z1) / 2, '기둥', 'dim');
+    if (sel && solved.get(sel.id).base !== null) at(sel.x, 0, sel.z, sel.name, 'name on');
   } else if (sel) at(sel.x, solved.get(sel.id).y + sel.h + 8, sel.z, sel.name, 'name');
   if (sel) for (const g of clearances(sel)) at((g.from[0] + g.to[0]) / 2, solved.get(sel.id).y + 3, (g.from[1] + g.to[1]) / 2, `${Math.round(g.cm)}`, 'gap', g);
   while (labels.children.length > list.length) labels.lastChild.remove();
@@ -239,7 +240,7 @@ function draw() {
 orbit.addEventListener('change', draw); pan.addEventListener('change', draw);
 
 // ───────── 끌어서 옮기기
-const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), plane = new THREE.Plane(), hit = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0), ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), plane = new THREE.Plane(), hit = new THREE.Vector3();
 let drag = null, tap = null; // tap: 두 번 누르기를 알아보려고 기억하는 직전 누르기
 const aim = (e) => {
   const r = canvas.getBoundingClientRect();
@@ -256,16 +257,15 @@ canvas.addEventListener('pointerdown', (e) => {
   if (!e.isPrimary || e.button !== 0) return;
   aim(e);
   let id = pickItem();
-  // 아래 물건을 골라둔 상태라면 위에 올린 물건을 잡아도 통째로 옮긴다.
-  const picked = id;
-  if (id && find(selected) && carried(selected, solved).includes(id)) id = selected;
+  // 잡은 물건만 옮긴다. 다만 평면도에서 위 물건에 거의 다 가려진 아래 물건을 골라뒀다면 그 물건을 통째로 옮긴다.
+  const picked = id, low = find(selected);
+  if (id && low && mode === 'plan' && carried(selected, solved).includes(id) && find(id).w * find(id).d > low.w * low.d * 0.8) id = selected;
   if (!id) { drag = { id: null, sx: e.clientX, sy: e.clientY, pointer: e.pointerId }; return; }
   ctl().enabled = false;
   const it = find(id), y = solved.get(id).y;
   // 잡은 지점의 높이로 평면을 잡아야 커서와 가구가 어긋나지 않는다.
   const grab = ray.intersectObject(meshes.get(picked), true)[0].point;
-  plane.set(new THREE.Vector3(0, 1, 0), -Math.max(y, grab.y));
-  drag = { id, pointer: e.pointerId, dx: it.x - grab.x, dz: it.z - grab.z, before: JSON.stringify(state), moved: false, sx: e.clientX, sy: e.clientY, with: carried(id, solved) };
+  drag = { id, picked, lift: Math.max(0, grab.y - y), pointer: e.pointerId, dx: it.x - grab.x, dz: it.z - grab.z, before: JSON.stringify(state), moved: false, sx: e.clientX, sy: e.clientY, with: carried(id, solved) };
   canvas.setPointerCapture(e.pointerId);
   select(id);
 }, { capture: true });
@@ -274,7 +274,11 @@ canvas.addEventListener('pointermove', (e) => {
   if (!drag.id || e.pointerId !== drag.pointer) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
   aim(e);
-  if (!ray.ray.intersectPlane(plane, hit)) return;
+  // 물건이 놓일 높이에 따라 커서 아래의 위치가 달라지므로, 높이마다 중심을 따로 구한다.
+  const it = find(drag.id);
+  const centerAt = (y) => ray.ray.intersectPlane(plane.set(UP, -(y + drag.lift)), hit) && { x: hit.x + drag.dx, z: hit.z + drag.dz };
+  const spot = landing(it, centerAt, state.items, solved, drag.with);
+  if (!spot) return;
   if (!drag.moved) {
     drag.moved = true;
     // 쌓는 순서: 방금 옮긴 물건과 그 위의 물건이 가장 나중에 놓인 것으로 본다.
@@ -282,7 +286,9 @@ canvas.addEventListener('pointermove', (e) => {
     state.items = [...state.items.filter((i) => !top.has(i.id)), ...state.items.filter((i) => top.has(i.id))];
   }
   canvas.style.cursor = 'grabbing';
-  moveTo(find(drag.id), hit.x + drag.dx, hit.z + drag.dz, drag.with, !e.altKey);
+  moveTo(it, spot.x, spot.z, drag.with, !e.altKey);
+  // 벽에 붙이다가 받침에서 떨어지면 붙이지 않은 자리로 둔다.
+  if (solve(state.items).get(it.id).y !== spot.y) moveTo(it, spot.x, spot.z, drag.with, false);
   sync(); refreshPanel();
 });
 const endDrag = (e) => {
@@ -291,8 +297,9 @@ const endDrag = (e) => {
     ctl().enabled = true;
     if (drag.moved) { undo.push(drag.before); save(); renderPanel(); tap = null; }
     else if (e.type === 'pointerup') {
-      const twice = tap && tap.id === drag.id && e.timeStamp - tap.t < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30;
-      tap = twice ? null : { id: drag.id, t: e.timeStamp, x: e.clientX, y: e.clientY };
+      select(drag.picked);
+      const twice = tap && tap.id === drag.picked && e.timeStamp - tap.t < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30;
+      tap = twice ? null : { id: drag.picked, t: e.timeStamp, x: e.clientX, y: e.clientY };
       if (twice) rotate(90);
     }
   } else if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) select(null);
@@ -380,6 +387,9 @@ function renderPanel() {
       rows.push(el('p', { className: 'note' }, '영상을 보고 어림한 크기입니다. ', ok));
     }
     if (it.estH) rows.push(el('p', { className: 'note' }, '가로·세로는 실측, 두께는 추정입니다. 재본 두께가 있으면 높이를 고쳐주세요.'));
+    const base = find(solved.get(it.id).base), up = carried(it.id, solved).map((id) => find(id).name);
+    if (base) rows.push(el('p', { className: 'note' }, `'${base.name}' 위에 있습니다. 끌면 따로 옮겨집니다.`));
+    if (up.length) rows.push(el('p', { className: 'note' }, `위에 올린 물건(${up.join(', ')})도 함께 움직입니다.`));
     rows.push(el('p', { id: 'warn', className: 'warn' }), el('p', { id: 'near', className: 'note' }),
       el('div', { className: 'row' }, btn('90° 회전', () => rotate(90)), btn('15° 회전', () => rotate(15)),
         btn('복제', () => { const { id, ...r } = it; addItem({ ...r, x: it.x + 20, z: it.z + 20 }); }), btn('삭제', remove, 'danger')));
@@ -458,7 +468,7 @@ $('#viewing-close').onclick = () => leave(false);
 $('#viewing-keep').onclick = () => leave(true);
 $('#viewing-save').onclick = () => {
   const input = $('#board-form').title;
-  input.value = `${$('#viewing').dataset.title.slice(0, 26)} 수정안`;
+  input.value = board.suggest($('#viewing').dataset.title.replace(/ 수정안( \d+)?$/, ''));
   input.scrollIntoView({ block: 'center' }); input.focus(); input.select();
 };
 addEventListener('beforeunload', (e) => { if (edited()) e.preventDefault(); });

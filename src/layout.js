@@ -69,6 +69,21 @@ export function solve(items) {
   return out;
 }
 
+// 끌고 있는 물건이 내려앉을 자리. centerAt(높이)는 그 높이에 놓일 때 커서 아래에 오는 중심이다.
+// 높은 받침부터 살펴, 중심이 받침 안에 들어오면 그 위에 올리고 아니면 바닥에 놓는다.
+export function landing(it, centerAt, items, solved, moving = []) {
+  const on = TYPES[it.type].on ?? [];
+  const spots = items.filter((o) => on.includes(o.type) && o.id !== it.id && !moving.includes(o.id))
+    .map((o) => ({ y: solved.get(o.id).y + o.h, has: (c) => contains(o, c.x, c.z) }));
+  if (on.includes('sill')) spots.push({ y: SILL.h, has: (c) => c.x >= SILL.x0 && c.x <= SILL.x1 && c.z >= SILL.z0 && c.z <= SILL.z1 });
+  for (const s of spots.sort((a, b) => b.y - a.y)) {
+    const c = centerAt(s.y);
+    if (c && s.has(c)) return { ...c, y: s.y };
+  }
+  const c = centerAt(MAT.h);
+  return c && { ...c, y: c.x <= MAT.x1 ? MAT.h : 0 };
+}
+
 export function carried(id, solved) {
   const ids = [];
   for (const [cid, s] of solved) if (s.base === id) ids.push(cid, ...carried(cid, solved));
