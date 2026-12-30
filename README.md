@@ -59,7 +59,7 @@ npm test
 npm run build
 ```
 
-`npm run build`가 `docs/app.js`를 만듭니다. `docs/index.html`을 브라우저로 열면 바로 확인할 수 있습니다.
+`npm run build`가 `docs/app.js`를 만들고 `docs/index.html`의 app.js 주소에 버전을 붙입니다. `docs/index.html`을 브라우저로 열면 바로 확인할 수 있습니다.
 
 | 파일 | 내용 |
 | --- | --- |
