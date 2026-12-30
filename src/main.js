@@ -83,6 +83,14 @@ pan.mouseButtons.LEFT = THREE.MOUSE.PAN; pan.touches.ONE = THREE.TOUCH.PAN; pan.
 let mode = '3d';
 const cam = () => (mode === 'plan' ? ortho : persp), ctl = () => (mode === 'plan' ? pan : orbit);
 
+// 방 전체가 화면에 들어오는 거리로 카메라를 둔다. 직접 시점을 움직인 뒤에는 건드리지 않는다.
+let steered = false;
+function fitRoom() {
+  const k = Math.max(1, 1.45 / (canvas.clientWidth / canvas.clientHeight)), cx = ROOM.w / 2, cz = ROOM.d / 2;
+  persp.position.set(cx + 45 * k, 600 * k, cz + 630 * k); orbit.target.set(cx, 85, cz + 10);
+}
+orbit.addEventListener('start', () => { steered = true; });
+
 function setMode(m) {
   mode = m;
   orbit.enabled = m !== 'plan'; pan.enabled = m === 'plan';
@@ -92,8 +100,7 @@ function setMode(m) {
   } else if (m === 'eye') {
     persp.fov = 68; persp.position.set(662, 160, 215); orbit.target.set(622, 149, 206);
   } else {
-    const a = canvas.clientWidth / canvas.clientHeight, k = Math.max(1, 1.45 / a);
-    persp.fov = 42; persp.position.set(cx + 45 * k, 600 * k, cz + 630 * k); orbit.target.set(cx, 85, cz + 10);
+    persp.fov = 42; steered = false; fitRoom();
   }
   resize(); ctl().update();
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m));
@@ -113,6 +120,7 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(w, h, false);
   persp.aspect = w / h; persp.updateProjectionMatrix();
+  if (mode === '3d' && !steered) { fitRoom(); orbit.update(); }
   const s = Math.max((ROOM.w + (w < 600 ? 70 : 90)) / w, (ROOM.d + 110) / h) / 2;
   Object.assign(ortho, { left: -w * s, right: w * s, top: h * s, bottom: -h * s }); ortho.updateProjectionMatrix();
   slide(); draw();
@@ -165,7 +173,7 @@ function sync() {
 const labels = $('#labels'), v3 = new THREE.Vector3();
 function drawLabels() {
   const list = [];
-  const at = (x, y, z, text, cls) => list.push([x, y, z, text, cls]);
+  const at = (x, y, z, text, cls, gap) => list.push([x, y, z, text, cls, gap]);
   const sel = find(selected), narrow = canvas.clientWidth < 600;
   if (mode === 'plan') {
     // 겹쳐 놓인 물건은 맨 아래 물건의 이름표에 함께 적는다.
@@ -181,12 +189,18 @@ function drawLabels() {
     at((SINK.x0 + SINK.x1) / 2, 0, (SINK.z0 + SINK.z1) / 2, '세면대', 'dim');
     for (const c of PILLARS) at((c.x0 + c.x1) / 2, 0, (c.z0 + c.z1) / 2, '기둥', 'dim');
   } else if (sel) at(sel.x, solved.get(sel.id).y + sel.h + 8, sel.z, sel.name, 'name');
-  if (sel) for (const g of clearances(sel)) at((g.from[0] + g.to[0]) / 2, solved.get(sel.id).y + 3, (g.from[1] + g.to[1]) / 2, `${Math.round(g.cm)}`, 'gap');
+  if (sel) for (const g of clearances(sel)) at((g.from[0] + g.to[0]) / 2, solved.get(sel.id).y + 3, (g.from[1] + g.to[1]) / 2, `${Math.round(g.cm)}`, 'gap', g);
   while (labels.children.length > list.length) labels.lastChild.remove();
   while (labels.children.length < list.length) labels.append(el('span'));
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  const spots = list.map(([x, y, z, text, cls], i) => {
+  const flat = (x, y, z) => { v3.set(x, y, z).project(cam()); return [((v3.x + 1) / 2) * w, ((1 - v3.y) / 2) * h]; };
+  const spots = list.map(([x, y, z, text, cls, gap], i) => {
     const e = labels.children[i];
+    if (gap) { // 선이 충분히 길면 무엇까지의 거리인지도 적는다
+      const [ax, ay] = flat(gap.from[0], y, gap.from[1]), [bx, by] = flat(gap.to[0], y, gap.to[1]);
+      const name = gap.name.replace(/^접이식 /, '');
+      if (Math.max(Math.abs(ax - bx), Math.abs(ay - by) * 2.5) > name.length * 12 + 44) text = `${name}까지 ${text}`;
+    }
     v3.set(x, y, z).project(cam());
     if (e.className !== cls) e.className = cls;
     if (e.textContent !== text) e.textContent = text;
@@ -366,7 +380,7 @@ function renderPanel() {
       rows.push(el('p', { className: 'note' }, '영상을 보고 어림한 크기입니다. ', ok));
     }
     if (it.estH) rows.push(el('p', { className: 'note' }, '가로·세로는 실측, 두께는 추정입니다. 재본 두께가 있으면 높이를 고쳐주세요.'));
-    rows.push(el('p', { id: 'warn', className: 'warn' }),
+    rows.push(el('p', { id: 'warn', className: 'warn' }), el('p', { id: 'near', className: 'note' }),
       el('div', { className: 'row' }, btn('90° 회전', () => rotate(90)), btn('15° 회전', () => rotate(15)),
         btn('복제', () => { const { id, ...r } = it; addItem({ ...r, x: it.x + 20, z: it.z + 20 }); }), btn('삭제', remove, 'danger')));
     if (it.type === 'foldedTable' || it.type === 'lowTable') {
@@ -393,7 +407,12 @@ function renderPanel() {
   refreshPanel();
 }
 function refreshPanel() {
-  const w = $('#warn'); if (w && find(selected)) w.textContent = warns.get(selected).join(' · ');
+  const w = $('#warn'), it = find(selected);
+  if (w && it) {
+    w.textContent = warns.get(selected).join(' · ');
+    const apart = warns.get(selected).some((m) => m.includes('겹침')) ? [] : gaps(it, state.items, solved);
+    $('#near').replaceChildren(...apart.map((g) => el('span', {}, el('small', { textContent: g.dir }), `${g.name}${g.cm < 1 ? '에 붙음' : `까지 ${Math.round(g.cm)}cm`}`)));
+  }
   document.querySelectorAll('#list button').forEach((b) => b.classList.toggle('bad', !!warns.get(+b.dataset.id)?.length));
   const n = [...warns.values()].filter((p) => p.length).length;
   $('#status').textContent = n ? `확인이 필요한 가구 ${n}개` : '겹치는 가구 없음';

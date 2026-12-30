@@ -45,6 +45,7 @@ input[type=text],input[type=number]{font:inherit;color:inherit;width:100%;min-wi
 .nums label{font-size:13px;color:var(--sub)}
 .row{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px}
 .note{font-size:13px;color:var(--sub);margin:10px 0 0}
+#near{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;color:var(--ink)}#near small{display:block}#near:empty{display:none}
 .link{border:0;background:none;padding:0;min-height:0;text-decoration:underline;color:var(--navy);font-size:13px}
 .wide{width:100%;margin-top:8px}
 .danger{color:var(--red)}
@@ -58,7 +59,7 @@ small{color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}#catalog
 #list button{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:0;padding:8px 6px;font-size:14px;text-align:left}
 #list button>span:first-child{flex:1}
 #list button[aria-pressed=true]{background:#e6edf5}#list .bad>span:first-child{color:var(--red);font-weight:600}
-#moldings{display:flex;flex-wrap:wrap;gap:6px}
+#moldings{display:flex;flex-wrap:wrap;gap:12px 8px;margin:12px 4px 18px}
 #moldings button{width:40px;height:40px;padding:0;border:1px solid rgba(0,0,0,.2)}
 #moldings button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--navy)}
 dl{margin:10px 0 0;font-size:14px}dt{color:var(--sub);font-size:13px}dd{margin:0 0 8px}
@@ -67,7 +68,8 @@ dl{margin:10px 0 0;font-size:14px}dt{color:var(--sub);font-size:13px}dd{margin:0
 #board-list li{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line)}
 #board-list li>button:first-child,#board-mine{flex:1;min-width:0;width:100%;border:0;border-radius:0;text-align:left;padding:8px 6px;font-size:14px}
 #board small{display:block}#board-list span{overflow-wrap:anywhere}
-#board button[aria-pressed=true]{background:#e6edf5}#board-mine span,#board [aria-pressed=true] span{font-weight:600}
+#board button[aria-pressed=true]{background:#e6edf5}#board-list button:focus-visible,#board-mine:focus-visible,#list button:focus-visible{outline-offset:-3px}
+#board-mine span,#board [aria-pressed=true] span{font-weight:600}
 #board-open{position:relative}#board-refresh{position:absolute;right:0;top:-34px;min-height:32px}
 #board-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}#board-form button{grid-column:1/-1;font-size:14px}#board-form button:disabled{opacity:.5}
 #viewing{grid-column:1;grid-row:1;align-self:end;justify-self:center;width:max-content;max-width:calc(100% - 28px);z-index:1;margin:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 14px;font-size:14px}
@@ -138,7 +140,7 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
   <details>
     <summary>치수와 조작 안내</summary>
     <ul>
-      <li>숫자 단위는 모두 cm입니다. 노란 숫자는 가장 가까운 벽이나 가구까지의 거리입니다.</li>
+      <li>숫자 단위는 모두 cm입니다. 노란 숫자는 그 방향으로 처음 닿는 벽, 기둥, 가구까지의 거리입니다. 무엇까지인지는 가구를 고르면 크기 칸 아래에 나옵니다.</li>
       <li>방·기둥·창문 크기와 ‘실측’ 가구는 손으로 잰 평면도 값입니다. ‘추정’ 가구, 문, 창틀 높이, 천장 높이, 벽 게시물은 영상을 보고 어림했습니다.</li>
       <li>세면대는 공사로 원래 자리에 복구한 모습을 가정했고, 위치와 크기는 추정입니다. 접이식 매트리스는 가로·세로만 실측이고, 두께와 반으로 접는 방식은 추정입니다.</li>
       <li>책장 속 물건은 정리한 모습을 보여주는 예시입니다.</li>
@@ -151,6 +153,6 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
     </ul>
   </details>
 </aside>
-<script onerror="document.getElementById('loading').textContent='불러오지 못했습니다. 인터넷을 확인하고 새로고침해 주세요.'" src="app.js?v=e1ae604670"></script>
+<script onerror="document.getElementById('loading').textContent='불러오지 못했습니다. 인터넷을 확인하고 새로고침해 주세요.'" src="app.js?v=331bd36f07"></script>
 </body>
 </html>

@@ -99,11 +99,11 @@ export function problems(items, solved = solve(items)) {
 const blockers = (it, items, solved) => {
   const y = solved.get(it.id).y, skip = new Set([it.id, ...carried(it.id, solved)]);
   return [
-    ...OBSTACLES.filter((o) => y < o.top - 0.5).map((o) => bounds(o.poly)),
+    ...OBSTACLES.filter((o) => y < o.top - 0.5).map((o) => ({ ...bounds(o.poly), name: o.name })),
     ...items.filter((o) => {
       const s = solved.get(o.id);
       return !skip.has(o.id) && s.y < y + it.h - 0.5 && y < s.y + o.h - 0.5;
-    }).map((o) => bounds(footprint(o))),
+    }).map((o) => ({ ...bounds(footprint(o)), name: o.name })),
   ];
 };
 
@@ -126,24 +126,30 @@ export function foldMattress(it, items) {
   return options.find(clear) ?? options[2];
 }
 
-// 네 방향으로 가장 가까운 벽·가구까지의 거리
+// 네 방향으로 처음 닿는 벽이나 가구까지의 거리. 선은 실제로 닿는 자리에 긋는다.
 export function gaps(it, items, solved = solve(items)) {
-  const b = bounds(footprint(it));
-  const e = { left: 0, right: ROOM.w, up: 0, down: ROOM.d };
-  for (const o of blockers(it, items, solved)) {
-    if (o.z0 < b.z1 - 0.5 && o.z1 > b.z0 + 0.5) {
-      if (o.x1 <= b.x0 + 0.5) e.left = Math.max(e.left, o.x1);
-      if (o.x0 >= b.x1 - 0.5) e.right = Math.min(e.right, o.x0);
-    }
-    if (o.x0 < b.x1 - 0.5 && o.x1 > b.x0 + 0.5) {
-      if (o.z1 <= b.z0 + 0.5) e.up = Math.max(e.up, o.z1);
-      if (o.z0 >= b.z1 - 0.5) e.down = Math.min(e.down, o.z0);
-    }
-  }
+  const b = bounds(footprint(it)), near = blockers(it, items, solved);
   const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
+  const first = (axis, far) => {
+    const [a0, a1, c0, c1] = axis === 'x' ? ['x0', 'x1', 'z0', 'z1'] : ['z0', 'z1', 'x0', 'x1'];
+    const center = axis === 'x' ? cz : cx;
+    let hit = { at: far ? (axis === 'x' ? ROOM.w : ROOM.d) : 0, name: '벽', side: center };
+    for (const o of near) {
+      if (o[c0] >= b[c1] - 0.5 || o[c1] <= b[c0] + 0.5) continue;
+      const at = far ? o[a0] : o[a1];
+      if (far ? at >= b[a1] - 0.5 && at < hit.at : at <= b[a0] + 0.5 && at > hit.at) {
+        const lo = Math.max(o[c0], b[c0]), hi = Math.min(o[c1], b[c1]);
+        hit = { at, name: o.name, side: center >= lo && center <= hi ? center : (lo + hi) / 2 };
+      }
+    }
+    return hit;
+  };
+  const left = first('x', false), right = first('x', true), up = first('z', false), down = first('z', true);
   return [
-    { from: [e.left, cz], to: [b.x0, cz] }, { from: [b.x1, cz], to: [e.right, cz] },
-    { from: [cx, e.up], to: [cx, b.z0] }, { from: [cx, b.z1], to: [cx, e.down] },
+    { dir: '창문 쪽', name: left.name, from: [left.at, left.side], to: [b.x0, left.side] },
+    { dir: '문 쪽', name: right.name, from: [b.x1, right.side], to: [right.at, right.side] },
+    { dir: '게시판 쪽', name: up.name, from: [up.side, up.at], to: [up.side, b.z0] },
+    { dir: '화이트보드 쪽', name: down.name, from: [down.side, b.z1], to: [down.side, down.at] },
   ].map((g) => ({ ...g, cm: Math.max(0, Math.round((g.to[0] - g.from[0] + g.to[1] - g.from[1]) * 10) / 10) }));
 }
 

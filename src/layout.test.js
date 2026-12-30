@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CURRENT, PILLARS, SILL } from './data.js';
+import { CURRENT, PILLARS, SILL, SINK, ROOM } from './data.js';
 import { solve, problems, bounds, footprint, gaps, place, carried, foldTable, foldMattress } from './layout.js';
 
 const items = CURRENT.map((i, n) => ({ ...i, id: n + 1 }));
@@ -75,4 +75,28 @@ test('접이식 매트리스는 200×110으로 펴지고 다시 접힌다', () =
   assert.deepEqual([open.w, open.d, open.h, open.x], [200, 110, 15, 305]);
   const back = foldMattress(open, items);
   assert.deepEqual([back.w, back.h, back.x], [100, 30, 255]);
+});
+
+test('거리선은 실제로 닿는 물체 자리에서 끝난다', () => {
+  // 매트리스가 문 옆 기둥(z 289~306)에만 걸리는 경우
+  const l = items.map((i) => ({ ...i })), m = by(l, '접이식 매트리스 2');
+  Object.assign(m, { x: 317 });
+  const g = gaps(m, l)[1];
+  assert.equal(g.name, '기둥');
+  assert.equal(g.cm, 636 - 367);
+  assert.ok(g.to[1] > PILLARS[1].z0 && g.to[1] < PILLARS[1].z1);
+});
+
+test('모든 가구의 네 방향 거리선 끝은 벽이나 이름 붙은 물체의 면에 닿는다', () => {
+  const boxes = [
+    ...items.map((i) => ({ name: i.name, ...bounds(footprint(i)) })), { name: '창틀', ...SILL }, { name: '세면대', ...SINK },
+    ...PILLARS.map((p) => ({ name: '기둥', ...p })), { name: '벽', x0: 0, x1: ROOM.w, z0: 0, z1: ROOM.d },
+  ];
+  const on = (v, lo, hi) => v >= lo - 0.01 && v <= hi + 0.01;
+  for (const it of items) gaps(it, items).forEach((g, k) => {
+    const [x, z] = k === 0 || k === 2 ? g.from : g.to;
+    const touches = boxes.some((b) => b.name === g.name && on(x, b.x0, b.x1) && on(z, b.z0, b.z1)
+      && (k < 2 ? [b.x0, b.x1].some((e) => Math.abs(e - x) < 0.01) : [b.z0, b.z1].some((e) => Math.abs(e - z) < 0.01)));
+    assert.ok(touches, `${it.name} ${g.dir} → ${g.name}`);
+  });
 });
