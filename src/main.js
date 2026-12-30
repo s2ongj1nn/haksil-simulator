@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ROOM, MAT, DOOR, SINK, TILE, MOLDINGS, TYPES, CURRENT, CATALOG } from './data.js';
-import { solve, carried, problems, gaps, place, foldTable, DOOR_SWING } from './layout.js';
+import { solve, carried, problems, gaps, place, foldTable, foldMattress, DOOR_SWING } from './layout.js';
 import { buildItem, buildRoom, dispose } from './models.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const KEY = 'haksil-layout-v1';
+const KEY = 'haksil-layout-v2', OLD_KEY = 'haksil-layout-v1';
 
 // ───────── 상태
 let nextId = 1;
@@ -22,7 +22,8 @@ function sanitize(raw) {
     type: i.type, name: String(i.name ?? '가구').slice(0, 30),
     w: clamp(i.w, 5, 400, 50), d: clamp(i.d, 5, 400, 50), h: clamp(i.h, 5, 260, 50),
     x: clamp(i.x, 0, ROOM.w, 300), z: clamp(i.z, 0, ROOM.d, 150), rot: clamp(i.rot, 0, 359, 0),
-    est: !!i.est, added: !!i.added, ...(Number.isFinite(i.alt) ? { alt: clamp(i.alt, 5, 260, 33) } : {}), ...(/^#[0-9a-f]{6}$/i.test(i.color) ? { color: i.color } : {}),
+    est: !!i.est, added: !!i.added, ...(Number.isFinite(i.alt) ? { alt: clamp(i.alt, 5, 260, 33) } : {}),
+    ...(['open', 'closed'].includes(i.fold) ? { fold: i.fold, dir: Math.sign(clamp(i.dir, -1, 1, 1)) } : {}), ...(i.estH ? { estH: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(i.color) ? { color: i.color } : {}),
   }));
   return { items: withIds(items), molding: MOLDINGS.some(([n]) => n === raw.molding) ? raw.molding : '01', decor: raw.decor !== false };
 }
@@ -31,10 +32,12 @@ const encode = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.
 const decode = (t) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
 const attempt = (f) => { try { return f(); } catch { return null; } };
 
-const saved = attempt(() => sanitize(JSON.parse(localStorage.getItem(KEY))));
+const load = (key) => attempt(() => sanitize(JSON.parse(localStorage.getItem(key))));
+const saved = load(KEY), old = saved ? null : load(OLD_KEY);
 const shared = location.hash.startsWith('#p=') ? attempt(() => sanitize(decode(location.hash.slice(3)))) : null;
 state = shared || saved || initial();
 if (shared && saved) undo.push(JSON.stringify(saved));
+else if (old) undo.push(JSON.stringify(old));
 
 const snapshot = () => { undo.push(JSON.stringify(state)); if (undo.length > 60) undo.shift(); };
 const save = () => attempt(() => localStorage.setItem(KEY, JSON.stringify(state)));
@@ -118,7 +121,7 @@ function sync() {
   solved = solve(state.items); warns = problems(state.items, solved);
   for (const [id, m] of meshes) if (!find(id)) { scene.remove(m); dispose(m); meshes.delete(id); }
   for (const it of state.items) {
-    const key = `${it.type}|${it.w}|${it.d}|${it.h}|${it.color}`;
+    const key = `${it.type}|${it.w}|${it.d}|${it.h}|${it.color}|${it.fold}`;
     let m = meshes.get(it.id);
     if (!m || m.userData.key !== key) {
       if (m) { scene.remove(m); dispose(m); }
@@ -305,7 +308,7 @@ function renderPanel() {
       const i = el('input', { type: 'number', value: it[key], min: 5, max, inputMode: 'decimal' });
       i.addEventListener('change', () => {
         const v = clamp(i.value || NaN, 5, max, it[key]);
-        commit(() => { it[key] = v; moveTo(it, it.x, it.z, [], false); });
+        commit(() => { it[key] = v; if (key === 'h') delete it.estH; moveTo(it, it.x, it.z, [], false); });
       });
       return el('label', {}, label, i);
     };
@@ -320,11 +323,15 @@ function renderPanel() {
       const ok = btn('직접 재봤어요 (실측으로 표시)', () => commit(() => { it.est = false; }), 'link');
       rows.push(el('p', { className: 'note' }, '영상을 보고 어림한 크기입니다. ', ok));
     }
+    if (it.estH) rows.push(el('p', { className: 'note' }, '가로·세로는 재신 값이고, 두께는 추정입니다. 높이를 고치면 이 안내가 사라집니다.'));
     rows.push(el('p', { id: 'warn', className: 'warn' }),
       el('div', { className: 'row' }, btn('90° 회전', () => rotate(90)), btn('15° 회전', () => rotate(15)),
         btn('복제', () => { const { id, ...r } = it; addItem({ ...r, x: it.x + 20, z: it.z + 20 }); }), btn('삭제', remove, 'danger')));
     if (it.type === 'foldedTable' || it.type === 'lowTable') {
       rows.push(btn(it.type === 'foldedTable' ? '테이블 펼치기' : '접어서 세우기', () => commit(() => { Object.assign(it, foldTable(it)); moveTo(it, it.x, it.z, [], false); }), 'wide'));
+    }
+    if (it.fold) {
+      rows.push(btn(it.fold === 'open' ? '반으로 접기' : '펼치기', () => commit(() => { Object.assign(it, foldMattress(it, state.items)); moveTo(it, it.x, it.z, [], false); }), 'wide'));
     }
     box.replaceChildren(...rows);
   }
@@ -375,3 +382,4 @@ if (shared) history.replaceState(null, '', location.pathname + location.search);
 new ResizeObserver(resize).observe(canvas);
 sync(); renderPanel(); setMode('3d');
 if (shared) toast('공유받은 배치를 열었습니다');
+else if (old) toast('학실 구조가 고쳐져 새 기본 배치로 시작합니다. 되돌리기를 누르면 이전 배치가 나옵니다');

@@ -112,6 +112,20 @@ export const foldTable = ({ type, w, d, h, alt }) => (type === 'foldedTable'
   ? { type: 'lowTable', w: Math.max(w, h), d: Math.min(w, h), h: alt ?? 33, alt: d }
   : { type: 'foldedTable', w: Math.min(w, d), d: alt ?? 8, h: Math.min(260, Math.max(w, d)), alt: h });
 
+// 접이식 매트리스를 반으로 접거나 펼친다. 자리가 비는 쪽으로 펼치고, 없으면 가운데를 기준으로 편다.
+export function foldMattress(it, items) {
+  const a = (it.rot * Math.PI) / 180;
+  const shift = (cm) => ({ x: it.x + cm * Math.cos(a), z: it.z - cm * Math.sin(a) });
+  // dir: 펼친 방향. 접을 때 원래 자리로 돌아가려고 기억한다.
+  if (it.fold === 'open') return { fold: 'closed', w: it.w / 2, h: it.h * 2, ...shift((-(it.dir ?? 1) * it.w) / 4) };
+  const options = [1, -1, 0].map((dir) => ({ fold: 'open', w: it.w * 2, h: it.h / 2, dir, ...shift((dir * it.w) / 2) }));
+  const clear = (o) => {
+    const list = items.map((i) => (i.id === it.id ? { ...i, ...o } : i)), was = solve(items), now = solve(list);
+    return !problems(list, now).get(it.id).length && list.every((i) => was.get(i.id).y === now.get(i.id).y);
+  };
+  return options.find(clear) ?? options[2];
+}
+
 // 네 방향으로 가장 가까운 벽·가구까지의 거리
 export function gaps(it, items, solved = solve(items)) {
   const b = bounds(footprint(it));

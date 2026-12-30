@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CURRENT } from './data.js';
-import { solve, problems, bounds, footprint, gaps, place, carried, foldTable } from './layout.js';
+import { CURRENT, PILLARS, SILL } from './data.js';
+import { solve, problems, bounds, footprint, gaps, place, carried, foldTable, foldMattress } from './layout.js';
 
 const items = CURRENT.map((i, n) => ({ ...i, id: n + 1 }));
 const by = (l, name) => l.find((i) => i.name.startsWith(name));
@@ -23,7 +23,9 @@ test('올려둔 물건은 받침 위에 있고 함께 움직인다', () => {
   const s = solve(items);
   assert.equal(s.get(by(items, '전자').id).y, 126.4);
   assert.equal(s.get(by(items, '아이스').id).y, 190);
-  assert.equal(s.get(by(items, '매트리스 3').id).y, 21.4);
+  const l = items.map((i) => ({ ...i }));
+  Object.assign(by(l, '접이식 매트리스 2'), { x: 155 });
+  assert.equal(solve(l).get(by(l, '접이식 매트리스 2').id).y, 31.4);
   assert.deepEqual(carried(by(items, '냉장고').id, s), [by(items, '전자').id]);
 });
 
@@ -31,7 +33,7 @@ test('겹침과 문 막힘을 알린다', () => {
   const l = items.map((i) => ({ ...i }));
   Object.assign(by(l, '좌식'), { x: 640, z: 230 });
   assert.ok(problems(l).get(by(l, '좌식').id).includes('문 여는 공간을 막음'));
-  Object.assign(by(l, '좌식'), { x: 205, z: 256 });
+  Object.assign(by(l, '좌식'), { x: 180, z: 251 });
   assert.ok(problems(l).get(by(l, '좌식').id).some((m) => m.includes('매트리스 1')));
 });
 
@@ -42,7 +44,7 @@ test('복구된 세면대 자리와 겹치면 알린다', () => {
 });
 
 test('테이블을 펼쳤다 접으면 원래 크기로 돌아온다', () => {
-  const t = by(items, '검은'), open = foldTable(t);
+  const t = { type: 'foldedTable', w: 80, d: 8, h: 110 }, open = foldTable(t);
   assert.deepEqual([open.type, open.w, open.d, open.h], ['lowTable', 110, 80, 33]);
   const back = foldTable({ ...open, h: 70 });
   assert.deepEqual([back.type, back.w, back.d, back.h], ['foldedTable', 80, 8, 110]);
@@ -59,5 +61,18 @@ test('벽에 붙고 방 밖으로 나가지 않는다', () => {
 test('간격을 잰다', () => {
   const g = gaps(by(items, '좌식'), items);
   assert.equal(g[2].cm, 37.5);
-  assert.equal(g[3].cm, 93.5);
+  assert.equal(g[3].cm, 83.5);
+});
+
+test('왼쪽 아래 기둥은 창틀 밖으로 35cm 나오고 책장은 기둥에 붙는다', () => {
+  assert.equal(PILLARS[0].x1 - SILL.x1, 35);
+  const b = bounds(footprint(by(items, '나무')));
+  assert.deepEqual([b.x0, b.x1, b.z1].map(Math.round), [30, 70, 291]);
+});
+
+test('접이식 매트리스는 200×110으로 펴지고 다시 접힌다', () => {
+  const m = by(items, '접이식 매트리스 2'), open = { ...m, ...foldMattress(m, items) };
+  assert.deepEqual([open.w, open.d, open.h, open.x], [200, 110, 15, 305]);
+  const back = foldMattress(open, items);
+  assert.deepEqual([back.w, back.h, back.x], [100, 30, 255]);
 });

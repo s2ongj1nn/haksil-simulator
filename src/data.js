@@ -4,7 +4,7 @@ export const ROOM = { w: 30 + 512 + 153, d: 306, h: 265 /* 추정 */ };
 export const SILL = { x0: 0, x1: 30, z0: 0, z1: 291, h: 80 /* 추정 */ };
 export const MAT = { x0: 30, x1: 542, z0: 0, z1: 306, h: 1.4 /* 추정: 몰딩 높이에 맞춤 */ };
 export const PILLARS = [
-  { x0: 0, x1: 35, z0: 291, z1: 306 },
+  { x0: 0, x1: 65, z0: 291, z1: 306 }, // 창틀 30 + 창틀 밖으로 35
   { x0: 636, x1: 695, z0: 289, z1: 306 },
 ];
 export const WINDOW = { z0: 40, z1: 210, y0: 80, h: 180 }; // 위치·창턱 높이는 추정
@@ -35,17 +35,15 @@ export const TYPES = {
 // rot 0이면 정면이 평면도 아래쪽(+z)을 본다. 90이면 출입문 쪽(+x).
 export const CURRENT = [
   { type: 'fridge', name: '냉장고', w: 50, d: 47, h: 125, x: 56.5, z: 33, rot: 90 },
-  { type: 'bookshelf', name: '나무 책장', w: 80, d: 40, h: 190, x: 55, z: 250, rot: 90 },
+  { type: 'bookshelf', name: '나무 책장', w: 80, d: 40, h: 190, x: 50, z: 251, rot: 90 },
   { type: 'steelShelf', name: '철제 책장', w: 91, d: 48, h: 190, x: 642.5, z: 24, rot: 0 },
   { type: 'lowTable', name: '좌식 테이블', w: 150, d: 75, h: 33, x: 215, z: 75, rot: 0, est: true },
-  { type: 'foldedTable', name: '접어둔 테이블', w: 60, d: 8, h: 180, x: 66, z: 203, rot: 0, est: true },
-  { type: 'foldedTable', name: '검은 테이블', w: 80, d: 8, h: 110, x: 495, z: 4, rot: 0, est: true, color: '#1b1c20' },
-  { type: 'mattress', name: '매트리스 1', w: 200, d: 100, h: 20, x: 205, z: 256, rot: 0, est: true, color: '#e4e2dd' },
-  { type: 'mattress', name: '매트리스 2 (아래)', w: 200, d: 100, h: 20, x: 405, z: 256, rot: 0, est: true, color: '#565a68' },
-  { type: 'mattress', name: '매트리스 3 (위)', w: 200, d: 100, h: 20, x: 405, z: 256, rot: 0, est: true, color: '#565a68' },
+  // 펼치면 200×110(실측). 영상처럼 반으로 접힌 상태로 시작한다. 두께(한 겹 15)와 접는 방식은 추정.
+  { type: 'mattress', name: '접이식 매트리스 1', w: 100, d: 110, h: 30, x: 155, z: 251, rot: 0, fold: 'closed', estH: true, color: '#e4e2dd' },
+  { type: 'mattress', name: '접이식 매트리스 2', w: 100, d: 110, h: 30, x: 255, z: 251, rot: 0, fold: 'closed', estH: true, color: '#565a68' },
   { type: 'microwave', name: '전자레인지', w: 47, d: 36, h: 28, x: 56.5, z: 33, rot: 90, est: true },
   { type: 'cooler', name: '아이스박스', w: 85, d: 43, h: 43, x: 642.5, z: 24, rot: 0, est: true },
-  { type: 'bin', name: '수납함', w: 40, d: 55, h: 30, x: 60, z: 90, rot: 90, est: true },
+  { type: 'bin', name: '수납함', w: 40, d: 55, h: 30, x: 52, z: 90, rot: 180, est: true },
 ];
 
 export const CATALOG = [

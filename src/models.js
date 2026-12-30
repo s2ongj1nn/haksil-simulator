@@ -115,7 +115,15 @@ const BUILD = {
     box(g, w * 0.92, h * 0.96, d * 0.4, 0, h * 0.02, d * 0.1, '#26262a');
     for (const y of [0.06, 0.9]) box(g, w * 0.8, 3, d * 0.2, 0, h * y, d * 0.4, mat('#c3c5c8', { metalness: 0.6, roughness: 0.3 }));
   },
-  mattress(g, { w, d, h, color }) {
+  mattress(g, { w, d, h, color, fold }) {
+    if (fold === 'closed') { // 두 겹 사이로 흰 윗면이 보인다
+      box(g, w, h * 0.48, d, 0, 0, 0, '#4c505d');
+      box(g, w - 0.4, h * 0.04, d - 0.4, 0, h * 0.48, 0, '#f3f2ef');
+      box(g, w, h * 0.45, d, 0, h * 0.52, 0, '#4c505d');
+      box(g, w - 0.6, h * 0.03, d - 0.6, 0, h * 0.97, 0, color || '#565a68');
+      return;
+    }
+    if (fold) { color = '#e4e2dd'; box(g, 0.8, 0.3, d - 1, 0, h, 0, '#a9a8a4'); }
     box(g, w, h * 0.82, d, 0, 0, 0, '#4c505d');
     box(g, w - 0.6, h * 0.18, d - 0.6, 0, h * 0.82, 0, color || '#e4e2dd');
     box(g, w + 0.3, 0.8, d + 0.3, 0, h * 0.8, 0, '#f3f2ef');
@@ -145,8 +153,12 @@ const BUILD = {
     box(g, w, 3, 3, 0, h - 3, 0, m);
   },
   bin(g, { w, d, h }) {
-    box(g, w * 0.95, h * 0.88, d * 0.95, 0, 0, 0, '#dcd8c8');
-    box(g, w, h * 0.12, d, 0, h * 0.88, 0, '#ece9dd');
+    // 뚜껑 없이 위가 열려 있고 앞쪽 벽이 낮다
+    const t = 1.5, m = mat('#e2dfd1');
+    box(g, w, t, d, 0, 0, 0, m);
+    for (const s of [-1, 1]) box(g, t, h - t, d, s * (w / 2 - t / 2), t, 0, m);
+    box(g, w - 2 * t, h - t, t, 0, t, -d / 2 + t / 2, m);
+    box(g, w - 2 * t, h * 0.45, t, 0, t, d / 2 - t / 2, m);
   },
   box: (g, { w, d, h }) => box(g, w, h, d, 0, 0, 0, '#b9c2cc'),
 };
@@ -230,9 +242,9 @@ export function buildRoom() {
   // 아래쪽 벽: 화이트보드, 옷걸이 (추정)
   const bottom = wall((c) => c.z < D, W, (g) => { g.position.set(W / 2, 0, D); g.rotation.y = Math.PI; });
   const bx = (x) => W / 2 - x;
-  panel(bottom.d, bx(410), 105, 124, 94, 1, '#b9bcbd'); panel(bottom.d, bx(410), 109, 116, 86, 1.4, '#fbfbf8');
-  panel(bottom.d, bx(560), 170, 90, 4, 1, '#a8703c');
-  for (let i = 0; i < 5; i++) box(bottom.d, 2.5, 2.5, 7, bx(524 + i * 18), 171, 4, '#a8703c');
+  panel(bottom.d, bx(250), 110, 94, 74, 1, '#b9bcbd'); panel(bottom.d, bx(250), 113, 88, 68, 1.4, '#fbfbf8');
+  panel(bottom.d, bx(385), 170, 90, 4, 1, '#a8703c');
+  for (let i = 0; i < 5; i++) box(bottom.d, 2.5, 2.5, 7, bx(349 + i * 18), 171, 4, '#a8703c').castShadow = false; // 벽을 숨겨도 바닥에 점 그림자가 남지 않게
 
   // 출입문 벽
   const right = wall((c) => c.x < W, D, (g) => { g.position.set(W, 0, D / 2); g.rotation.y = -Math.PI / 2; });
