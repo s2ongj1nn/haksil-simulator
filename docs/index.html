@@ -11,7 +11,9 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 html,body{margin:0;height:100%}
 body{font:15px/1.5 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;color:var(--ink);background:var(--bg);display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100dvh;word-break:keep-all}
-#stage{position:relative;overflow:hidden;min-height:0}
+#stage{grid-column:1;grid-row:1;position:relative;overflow:hidden;min-height:0;background:#dfe3e6;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#loading{position:absolute;inset:0;display:grid;place-content:center;margin:0;color:#3c4855}
+.loading #panel,.loading .bar{visibility:hidden}
 #view{width:100%;height:100%;display:block;touch-action:none;outline:none}
 #labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 #labels span{position:absolute;left:0;top:0;white-space:nowrap;font-size:12px;line-height:1.3;border-radius:4px;padding:2px 6px}
@@ -20,13 +22,16 @@ body{font:15px/1.5 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sa
 #labels .dim{color:#3c4855;font-weight:600}
 .bar{position:absolute;top:14px;left:14px;right:14px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
 .bar>*{pointer-events:auto}
-.seg{display:flex;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.seg button{border:0;border-radius:0}
+.seg{position:relative;display:flex;background:#cdd3d9;border-radius:9px;padding:2px}
+.seg button{position:relative;border:0;border-radius:7px;background:none;min-height:36px;transition:color .2s}
+#thumb{position:absolute;top:2px;bottom:2px;left:0;border-radius:7px;background:#fff;box-shadow:0 1px 4px rgba(20,30,45,.28);transition:transform .32s cubic-bezier(.3,1.15,.4,1),width .32s cubic-bezier(.3,1.15,.4,1)}
+.loading #thumb{transition:none}
+@media (prefers-reduced-motion:reduce){#thumb,.seg button{transition:none}}
 button{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
 button:hover{background:var(--soft)}
-button[data-mode][aria-pressed=true]{background:var(--navy);color:#fff}
+button[data-mode]{color:#3c4855}button[data-mode]:hover{background:none;color:var(--ink)}button[data-mode][aria-pressed=true]{color:var(--navy);-webkit-text-stroke:.35px}
 :focus-visible{outline:3px solid #ffb000;outline-offset:1px}
-#panel{border-left:1px solid var(--line);overflow-y:auto;padding:18px 18px 32px;min-height:0}
+#panel{grid-column:2;grid-row:1;border-left:1px solid var(--line);overflow-y:auto;padding:18px 18px 32px;min-height:0}
 h1{font-size:19px;margin:0}
 h2{font-size:15px;margin:26px 0 8px}
 #status{margin:2px 0 14px;font-size:14px;color:var(--sub)}#status.bad,.warn{color:var(--red);font-weight:600}
@@ -65,13 +70,16 @@ dl{margin:10px 0 0;font-size:14px}dt{color:var(--sub);font-size:13px}dd{margin:0
 #board button[aria-pressed=true]{background:#e6edf5}#board-mine span,#board [aria-pressed=true] span{font-weight:600}
 #board-open{position:relative}#board-refresh{position:absolute;right:0;top:-34px;min-height:32px}
 #board-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}#board-form button{grid-column:1/-1;font-size:14px}#board-form button:disabled{opacity:.5}
-#viewing{position:absolute;left:14px;right:14px;bottom:14px;margin:auto;width:fit-content;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 14px;font-size:14px}
-#viewing p{margin:0;flex:1 1 200px}#viewing small{display:block}#viewing button{padding:6px 10px}#viewing-save{background:var(--navy);color:#fff}#viewing-save:hover{background:#1f3350}
-#viewing:not([hidden])~#toast{bottom:84px}
+#viewing{grid-column:1;grid-row:1;align-self:end;justify-self:center;width:max-content;max-width:calc(100% - 28px);z-index:1;margin:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 14px;font-size:14px}
+#viewing p{margin:0 8px 0 0}#viewing small{display:block}#viewing button{padding:6px 10px}#viewing-save{background:var(--navy);color:#fff}#viewing-save:hover{background:#1f3350}
+@media (min-width:801px){body:has(#viewing:not([hidden])) #toast{bottom:88px}}
 details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;min-height:32px}details ul{padding-left:18px;margin:4px 0}
 #toast,#nogl{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:10px 16px;font-size:14px;width:max-content;max-width:90%}
 @media (max-width:800px){
- body{grid-template-columns:1fr;grid-template-rows:46dvh minmax(0,1fr)}
+ body{grid-template-columns:minmax(0,1fr);grid-template-rows:46dvh auto minmax(0,1fr)}
+ #viewing{grid-row:2;justify-self:stretch;width:auto;max-width:none;margin:0;border-width:1px 0 0;border-radius:0;padding:8px 14px 10px;gap:6px;background:#e6edf5}
+ #viewing p{flex-basis:100%}#viewing p strong,#viewing p small{display:inline}#viewing p small{margin-left:6px}#viewing button{min-height:38px}
+ #panel{grid-column:1;grid-row:3}
  #panel{border-left:0;border-top:1px solid var(--line);padding:14px 14px 32px}
  #labels span{font-size:10px;padding:1px 4px}
  .bar{top:8px;left:8px;right:8px;gap:6px}.bar button{padding:6px 9px;font-size:14px}
@@ -79,25 +87,26 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
 }
 </style>
 </head>
-<body>
+<body class="loading">
 <main id="stage">
   <canvas id="view" aria-label="학실 3D 화면. 가구 목록에서 고른 뒤 방향키로도 옮길 수 있습니다"></canvas>
   <div id="labels" aria-hidden="true"></div>
   <div class="bar">
-    <div class="seg" role="group" aria-label="보는 방향">
+    <div class="seg" role="group" aria-label="보는 방향"><i id="thumb"></i>
       <button type="button" data-mode="3d">입체</button><button type="button" data-mode="plan">평면도</button><button type="button" data-mode="eye">문 앞에서</button>
     </div>
     <button type="button" id="undo">되돌리기</button>
     <button type="button" id="reset" title="지금 학실의 가구 배치로 되돌립니다">처음으로</button>
   </div>
-  <div id="viewing" hidden><p><strong id="viewing-name"></strong><small>가구를 옮겨도 원본은 그대로입니다</small></p><button type="button" id="viewing-save">새 이름으로 올리기</button><button type="button" id="viewing-keep">내 배치로 쓰기</button><button type="button" id="viewing-close">닫기</button></div>
+  <p id="loading" role="status">학실을 불러오는 중입니다…</p>
   <p id="toast" role="status" hidden></p>
   <p id="nogl" hidden>이 브라우저에서는 3D(WebGL)를 켤 수 없습니다. 다른 브라우저로 열어주세요.</p>
 </main>
+<div id="viewing" hidden><p><strong id="viewing-name"></strong><small>가구를 옮겨도 원본은 그대로입니다</small></p><button type="button" id="viewing-save">새 이름으로 올리기</button><button type="button" id="viewing-keep">내 배치로 쓰기</button><button type="button" id="viewing-close">닫기</button></div>
 <aside id="panel">
   <h1>학실 배치 시뮬레이터</h1>
   <p id="status"></p>
-  <p id="hint">가구를 끌면 옮겨지고, 누르면 크기와 방향을 바꿀 수 있습니다. 빈 곳을 끌면 시점이 움직입니다.</p>
+  <p id="hint">가구를 끌면 옮겨지고, 두 번 연달아 누르면 90° 돕니다. 한 번 누르면 크기를 바꿀 수 있습니다. 빈 곳을 끌면 시점이 움직입니다.</p>
   <section id="editor" hidden></section>
   <section id="board" hidden>
     <h2>배치 목록</h2>
@@ -134,6 +143,7 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
       <li>세면대는 공사로 원래 자리에 복구한 모습을 가정했고, 위치와 크기는 추정입니다. 접이식 매트리스는 가로·세로만 실측이고, 두께와 반으로 접는 방식은 추정입니다.</li>
       <li>책장 속 물건은 정리한 모습을 보여주는 예시입니다.</li>
       <li>주황색 부채꼴은 문이 열리는 자리입니다.</li>
+      <li>가구를 더블클릭하거나 두 번 연달아 터치하면 90° 회전합니다.</li>
       <li>방향키 1cm 이동(Shift는 10cm), R 회전, Delete 삭제, Ctrl/⌘+Z 되돌리기. Alt를 누르고 끌면 벽에 붙지 않습니다.</li>
       <li>옮긴 배치는 이 기기의 브라우저에 자동 저장됩니다. ‘처음으로’를 누르면 지금 학실의 가구 배치로 돌아갑니다.</li>
       <li>목록에 올린 배치는 고칠 수 없습니다. 바꾸려면 새로 올리고 예전 것을 지우세요. 삭제는 올린 기기에서만 됩니다.</li>
@@ -141,6 +151,6 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
     </ul>
   </details>
 </aside>
-<script src="app.js?v=2b57f8f3af"></script>
+<script onerror="document.getElementById('loading').textContent='불러오지 못했습니다. 인터넷을 확인하고 새로고침해 주세요.'" src="app.js?v=e1ae604670"></script>
 </body>
 </html>

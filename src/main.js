@@ -31,6 +31,7 @@ function sanitize(raw) {
 const serialize = (s) => JSON.stringify({ ...s, items: s.items.map(({ id, ...i }) => i) });
 // 예전 '링크 복사'로 만든 #p= 링크도 계속 열리게 한다.
 const decode = (t) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const attempt = (f) => { try { return f(); } catch { return null; } };
 
 const load = (key) => attempt(() => sanitize(JSON.parse(localStorage.getItem(key))));
@@ -50,7 +51,7 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 } catch (e) {
-  $('#nogl').hidden = false;
+  $('#nogl').hidden = false; $('#loading').hidden = true;
   throw e;
 }
 renderer.shadowMap.enabled = true;
@@ -96,6 +97,14 @@ function setMode(m) {
   }
   resize(); ctl().update();
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  slide();
+}
+// 선택 표시를 누른 탭 자리로 옮긴다.
+function slide() {
+  const on = $('.seg [aria-pressed=true]'), thumb = $('#thumb');
+  if (!on) return;
+  thumb.style.width = `${on.offsetWidth}px`;
+  thumb.style.transform = `translateX(${on.offsetLeft}px)`;
 }
 
 function resize() {
@@ -104,9 +113,9 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(w, h, false);
   persp.aspect = w / h; persp.updateProjectionMatrix();
-  const s = Math.max((ROOM.w + 90) / w, (ROOM.d + 110) / h) / 2;
+  const s = Math.max((ROOM.w + (w < 600 ? 70 : 90)) / w, (ROOM.d + 110) / h) / 2;
   Object.assign(ortho, { left: -w * s, right: w * s, top: h * s, bottom: -h * s }); ortho.updateProjectionMatrix();
-  draw();
+  slide(); draw();
 }
 
 // ───────── 가구 메시
@@ -162,10 +171,13 @@ function drawLabels() {
     // 겹쳐 놓인 물건은 맨 아래 물건의 이름표에 함께 적는다.
     for (const it of state.items) if (solved.get(it.id).base === null) {
       const up = carried(it.id, solved).map((id) => find(id).name);
-      at(it.x, 0, it.z, narrow && up.length ? `${it.name} +${up.length}` : [it.name, ...up].join(' + '), 'name');
+      // 좁은 화면에서는 짧게 적는다.
+      const name = narrow ? it.name.replace(/^접이식 /, '') : it.name;
+      at(it.x, 0, it.z, narrow && up.length ? `${name} +${up.length}` : [name, ...up].join(' + '), it.id === selected ? 'name on' : 'name');
     }
     at((MAT.x0 + MAT.x1) / 2, 0, -16, '카펫 512cm', 'dim'); at((MAT.x1 + ROOM.w) / 2, 0, -16, '153cm', 'dim');
-    at(ROOM.w + 24, 0, 110, '306cm', 'dim'); at(ROOM.w - 34, 0, (DOOR.z0 + DOOR.z1) / 2 + 10, '문', 'dim'); at(14, 0, 125, '창틀', 'dim');
+    if (narrow) at((MAT.x1 + ROOM.w) / 2, 0, ROOM.d + 28, '세로 306cm', 'dim'); else at(ROOM.w + 24, 0, 110, '306cm', 'dim');
+    at(ROOM.w - 34, 0, (DOOR.z0 + DOOR.z1) / 2 + 10, '문', 'dim'); at(14, 0, 125, '창틀', 'dim');
     at((SINK.x0 + SINK.x1) / 2, 0, (SINK.z0 + SINK.z1) / 2, '세면대', 'dim');
     for (const c of PILLARS) at((c.x0 + c.x1) / 2, 0, (c.z0 + c.z1) / 2, '기둥', 'dim');
   } else if (sel) at(sel.x, solved.get(sel.id).y + sel.h + 8, sel.z, sel.name, 'name');
@@ -173,12 +185,28 @@ function drawLabels() {
   while (labels.children.length > list.length) labels.lastChild.remove();
   while (labels.children.length < list.length) labels.append(el('span'));
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  list.forEach(([x, y, z, text, cls], i) => {
+  const spots = list.map(([x, y, z, text, cls], i) => {
     const e = labels.children[i];
     v3.set(x, y, z).project(cam());
-    e.className = cls; e.textContent = text; e.hidden = v3.z > 1;
-    e.style.transform = `translate(${((v3.x + 1) / 2) * w}px,${((1 - v3.y) / 2) * h}px) translate(-50%,-50%)`;
+    if (e.className !== cls) e.className = cls;
+    if (e.textContent !== text) e.textContent = text;
+    e.hidden = v3.z > 1;
+    return { e, cls, x: ((v3.x + 1) / 2) * w, y: ((1 - v3.y) / 2) * h };
   });
+  // 거리 숫자, 고른 가구, 다른 가구, 방 치수 순으로 자리를 잡고 겹치면 위아래로 비킨다. 방 치수는 자리가 없으면 숨긴다.
+  const order = ['gap', 'name on', 'name', 'dim'], taken = [];
+  for (const s of spots.filter((s) => !s.e.hidden).sort((a, b) => order.indexOf(a.cls) - order.indexOf(b.cls))) {
+    const hw = s.e.offsetWidth / 2, hh = s.e.offsetHeight / 2;
+    if (s.x < 0 || s.x > w || s.y < 0 || s.y > h) { s.e.hidden = true; continue; } // 확대해서 화면 밖으로 나간 것
+    const x = Math.min(w - hw - 2, Math.max(hw + 2, s.x));
+    const free = (y) => taken.every((t) => Math.abs(t.x - x) >= t.hw + hw + 1 || Math.abs(t.y - y) >= t.hh + hh + 1);
+    const step = hh * 2 + 2, tries = s.cls === 'dim' ? [0] : [0, -1, 1, -2, 2];
+    const k = s.cls === 'gap' ? 0 : tries.find((n) => free(s.y + n * step));
+    if (k === undefined && s.cls === 'dim') { s.e.hidden = true; continue; }
+    const y = s.y + (k ?? 0) * step;
+    taken.push({ x, y, hw, hh });
+    s.e.style.transform = `translate(${x - hw}px,${y - hh}px)`;
+  }
 }
 
 let queued = false;
@@ -198,7 +226,7 @@ orbit.addEventListener('change', draw); pan.addEventListener('change', draw);
 
 // ───────── 끌어서 옮기기
 const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), plane = new THREE.Plane(), hit = new THREE.Vector3();
-let drag = null;
+let drag = null, tap = null; // tap: 두 번 누르기를 알아보려고 기억하는 직전 누르기
 const aim = (e) => {
   const r = canvas.getBoundingClientRect();
   ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2);
@@ -247,7 +275,12 @@ const endDrag = (e) => {
   if (!drag || e.pointerId !== drag.pointer) return;
   if (drag.id) {
     ctl().enabled = true;
-    if (drag.moved) { undo.push(drag.before); save(); renderPanel(); }
+    if (drag.moved) { undo.push(drag.before); save(); renderPanel(); tap = null; }
+    else if (e.type === 'pointerup') {
+      const twice = tap && tap.id === drag.id && e.timeStamp - tap.t < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30;
+      tap = twice ? null : { id: drag.id, t: e.timeStamp, x: e.clientX, y: e.clientY };
+      if (twice) rotate(90);
+    }
   } else if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) select(null);
   drag = null; canvas.style.cursor = '';
 };
@@ -261,7 +294,13 @@ function moveTo(it, x, z, withIds2, snap) {
 
 // ───────── 편집
 function commit(fn) { snapshot(); fn(); sync(); save(); renderPanel(); }
-function select(id) { if (selected === id) return; selected = id; sync(); renderPanel(); }
+function select(id) { if (selected === id) return; selected = id; sync(); renderPanel(); reveal(); }
+// 고른 가구의 크기·회전 칸이 스크롤에 가려져 있으면 보이는 곳으로 옮긴다.
+function reveal() {
+  if (!find(selected)) return;
+  const p = $('#panel'), a = p.getBoundingClientRect(), b = $('#editor').getBoundingClientRect();
+  if (b.top < a.top || b.bottom > a.bottom) p.scrollTo({ top: p.scrollTop + b.top - a.top - 12, behavior: calm.matches ? 'auto' : 'smooth' });
+}
 function nudge(dx, dz) { const it = find(selected); if (it) commit(() => moveTo(it, it.x + dx, it.z + dz, carried(it.id, solved), false)); }
 function rotate(deg) {
   const it = find(selected); if (!it) return;
@@ -282,6 +321,7 @@ function addItem(props) {
     Object.assign(it, place(it, it.x, it.z, state.items, false));
     state.items.push(it); selected = it.id;
   });
+  reveal();
 }
 function doUndo() {
   const prev = undo.pop(); if (!prev) return toast('되돌릴 작업이 없습니다');
@@ -420,5 +460,6 @@ if (old) toast('학실 구조가 고쳐져 새 기본 배치로 시작합니다.
 board = initBoard({ $, el, toast, view, uploaded, leave, viewing: () => !!mine, serialize: () => serialize(state) });
 $('#viewing-save').hidden = !board;
 if (shared) view(shared, '공유받은 배치', '공유받은 배치의 사본');
+$('#loading').hidden = true; document.body.classList.remove('loading');
 // 이미 열어둔 탭에 공유 링크를 붙여 넣으면 주소의 # 뒤만 바뀌므로 다시 읽는다.
 addEventListener('hashchange', () => { if (/^#[kp]=/.test(location.hash)) location.reload(); });
