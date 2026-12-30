@@ -60,21 +60,59 @@ const vinylTexture = () => canvasTexture(256, 256, (c, w, h) => {
 let wood;
 const woodMat = () => mat('#ffffff', { map: (wood ??= woodTexture()), roughness: 0.55 });
 
-const shelfUnit = (g, { w, h, d }, color, count, books) => {
-  const t = 2.5, m = mat(color);
+// 선반 한 칸을 왼쪽부터 채운다. 항목: [폭 비율, 높이, 색, 모양]
+const BOOKS = ['#f0ede4', '#2d4f86', '#8e2f35', '#d2b04a', '#3e6b4f', '#5a4a72', '#c9c5bb'];
+const fillRow = (g, w, d, y, room, row) => {
+  const depth = Math.min(d - 5, 32), front = d / 2 - 2, inner = w - 4;
+  let x = -inner / 2;
+  for (const [part, height, color, kind] of row) {
+    const pw = inner * part, h = Math.min(height, room - 2);
+    if (kind === 'books') {
+      const bd = Math.min(17, depth);
+      for (let bx = 0, i = Math.round(y); bx < pw - 4; i++) {
+        const bw = 2.4 + ((i * 7) % 4) * 0.6;
+        const bh = Math.min(room - 2, height - ((i * 5) % 4));
+        box(g, bw - 0.2, bh, bd, x + bx + bw / 2, y, front - bd / 2, BOOKS[i % BOOKS.length]);
+        bx += bw;
+      }
+    } else if (kind === 'games') { // 눕혀 쌓은 보드게임
+      color.forEach((c, i) => { if ((i + 1) * 5 < room) box(g, pw - 4 - i * 1.5, 4.8, depth * 0.8, x + pw / 2, y + i * 5, front - depth * 0.4, c); });
+    } else if (color) {
+      box(g, pw - 2, h, depth, x + pw / 2, y, front - depth / 2, color);
+      if (kind === 'lid') box(g, pw - 1.4, Math.min(3, h / 5), depth + 0.6, x + pw / 2, y + h * 0.82, front - depth / 2, '#f4f3ee');
+      if (kind === 'label') box(g, pw * 0.35, h * 0.25, 0.4, x + pw / 2, y + h * 0.45, front + 0.1, '#f4f3ee');
+      if (kind === 'crate') for (let i = 0; i < 3; i++) box(g, pw - 8, 1.6, 0.4, x + pw / 2, y + h * (0.25 + i * 0.22), front + 0.1, '#57583f');
+    }
+    x += pw;
+  }
+};
+
+// 정리된 뒤의 모습 (아래 칸부터). 영상에 있던 책, 접이식 바구니, 보드게임, 상자를 참고했다.
+const KRAFT = '#b98f62', OLIVE = '#7b7a55', WHITE = '#e6e6e1', NAVY = '#33486a', GRAY = '#8b9096';
+const BOOKSHELF_ROWS = [
+  [[0.82, 25, null, 'books'], [0.18, 24, NAVY, 'label']],
+  [[0.62, 24, null, 'books'], [0.38, 17, WHITE, 'label']],
+  [[0.5, 23, OLIVE, 'crate'], [0.5, 23, OLIVE, 'crate']],
+  [[0.45, 24, WHITE, 'lid'], [0.1, 0, null], [0.45, 18, KRAFT, 'label']],
+  [[0.45, 0, ['#2f5fa8', '#b8332f', '#e0b23c', '#3d7d58'], 'games'], [0.1, 0, null], [0.45, 0, ['#5a4a72', '#d9752f', '#2f6f86'], 'games']],
+  [[0.33, 18, GRAY, 'label'], [0.33, 18, GRAY, 'label'], [0.34, 0, null]],
+];
+const STEEL_ROWS = [
+  [[0.5, 30, KRAFT, 'label'], [0.5, 30, KRAFT, 'label']],
+  [[0.34, 24, WHITE, 'lid'], [0.33, 24, WHITE, 'lid'], [0.33, 24, WHITE, 'lid']],
+  [[0.5, 22, NAVY, 'label'], [0.12, 0, null], [0.38, 18, GRAY, 'label']],
+  [[0.46, 26, KRAFT, 'label'], [0.54, 25, null, 'books']],
+  [[0.4, 20, OLIVE, 'crate'], [0.4, 20, OLIVE, 'crate'], [0.2, 0, null]],
+];
+
+const shelfUnit = (g, { w, h, d, added }, color, rows) => {
+  const t = 2.5, m = mat(color), count = rows.length;
   box(g, t, h, d, -w / 2 + t / 2, 0, 0, m); box(g, t, h, d, w / 2 - t / 2, 0, 0, m);
   box(g, w - 2 * t, h, 1.5, 0, 0, -d / 2 + 0.75, m);
   for (let i = 0; i <= count; i++) box(g, w - 2 * t, t, d - 1, 0, (i * (h - t)) / count, 0, m);
-  if (!books) return;
-  const colors = ['#f0ede4', '#2d4f86', '#8e2f35', '#d2b04a', '#3e6b4f', '#5a4a72', '#c9c5bb'];
-  for (let s = 0; s < 2; s++) {
-    const y = (s * (h - t)) / count + t, room = (h - t) / count - t;
-    for (let x = -w / 2 + 5, i = s * 3; x < w / 2 - 8; i++) {
-      const bw = 2.5 + ((i * 7) % 4) * 0.7, bh = Math.min(room - 3, 21 + ((i * 5) % 6));
-      if (bh > 6) box(g, bw - 0.2, bh, Math.min(17, d - 6), x + bw / 2, y, d / 2 - Math.min(17, d - 6) / 2 - 3, colors[i % 7]);
-      x += bw;
-    }
-  }
+  if (added) return; // 새로 산 책장은 비어 있다
+  const room = (h - t) / count - t;
+  rows.forEach((row, i) => fillRow(g, w - 2 * t, d, (i * (h - t)) / count + t, room, row));
 };
 
 const legs = (g, w, d, h, t, m) => {
@@ -100,8 +138,8 @@ const BUILD = {
     box(g, w, h * 0.16, d, 0, h * 0.84, 0, '#eef0f0');
     for (const s of [-1, 1]) box(g, 2, h * 0.45, d * 0.5, s * (w / 2 - 1), h * 0.3, 0, '#eef0f0');
   },
-  steelShelf: (g, s) => shelfUnit(g, s, '#8f9a80', 5, false),
-  bookshelf: (g, s) => shelfUnit(g, s, '#4a4644', 6, true),
+  steelShelf: (g, s) => shelfUnit(g, s, '#8f9a80', STEEL_ROWS),
+  bookshelf: (g, s) => shelfUnit(g, s, '#4a4644', BOOKSHELF_ROWS),
   lowTable(g, { w, d, h, color }) {
     box(g, w, 3, d, 0, h - 3, 0, color || woodMat());
     legs(g, w * 0.92, d * 0.9, h - 3, 4.5, mat('#ecebe6'));
@@ -115,18 +153,16 @@ const BUILD = {
     box(g, w * 0.92, h * 0.96, d * 0.4, 0, h * 0.02, d * 0.1, '#26262a');
     for (const y of [0.06, 0.9]) box(g, w * 0.8, 3, d * 0.2, 0, h * y, d * 0.4, mat('#c3c5c8', { metalness: 0.6, roughness: 0.3 }));
   },
-  mattress(g, { w, d, h, color, fold }) {
-    if (fold === 'closed') { // 두 겹 사이로 흰 윗면이 보인다
-      box(g, w, h * 0.48, d, 0, 0, 0, '#4c505d');
-      box(g, w - 0.4, h * 0.04, d - 0.4, 0, h * 0.48, 0, '#f3f2ef');
-      box(g, w, h * 0.45, d, 0, h * 0.52, 0, '#4c505d');
-      box(g, w - 0.6, h * 0.03, d - 0.6, 0, h * 0.97, 0, color || '#565a68');
-      return;
-    }
-    if (fold) { color = '#e4e2dd'; box(g, 0.8, 0.3, d - 1, 0, h, 0, '#a9a8a4'); }
-    box(g, w, h * 0.82, d, 0, 0, 0, '#4c505d');
-    box(g, w - 0.6, h * 0.18, d - 0.6, 0, h * 0.82, 0, color || '#e4e2dd');
-    box(g, w + 0.3, 0.8, d + 0.3, 0, h * 0.8, 0, '#f3f2ef');
+  mattress(g, { w, d, h, fold }) {
+    // 커버를 씌운 상태라 전체가 회색이다
+    const side = mat('#565a68'), top = mat('#646979');
+    const layer = (lh, y) => {
+      box(g, w - 0.4, lh * 0.85, d - 0.4, 0, y, 0, side);
+      box(g, w - 1, lh * 0.15, d - 1, 0, y + lh * 0.85, 0, top);
+    };
+    if (fold === 'closed') { layer(h * 0.49, 0); layer(h * 0.49, h * 0.51); return; }
+    layer(h, 0);
+    if (fold) box(g, 0.8, 0.3, d - 1, 0, h, 0, '#474b57');
   },
   chair(g, { w, d, h }) {
     const seat = Math.min(45, h * 0.55), m = mat('#3b3d42');
@@ -202,10 +238,16 @@ export function buildRoom() {
   }
 
   // 앞쪽 벽을 숨길 때 기둥이 방을 가리지 않도록 투명도를 바꾼다.
-  const pillarMats = [mat('#eceeea', { roughness: 0.95, transparent: true }), mat('#4b4142', { transparent: true })];
+  // 벽과 같은 흰색이라 묻히므로 면마다 명암을 달리하고 모서리에 선을 긋는다.
+  const pm = (color) => mat(color, { roughness: 0.95, transparent: true });
+  const front = pm('#d3d5d1'), side = pm('#a9adaa'), cap = pm('#b9bdba'), skirt = pm('#4b4142');
+  const pillarMats = [front, side, cap, skirt];
+  const edgeMat = new THREE.LineBasicMaterial({ color: '#767c7a' });
   for (const p of PILLARS) {
-    box(room, p.x1 - p.x0, H, p.z1 - p.z0, (p.x0 + p.x1) / 2, 0, (p.z0 + p.z1) / 2, pillarMats[0]).castShadow = false;
-    box(room, p.x1 - p.x0 + 1, 9, p.z1 - p.z0 + 1, (p.x0 + p.x1) / 2, 0, (p.z0 + p.z1) / 2, pillarMats[1]).castShadow = false;
+    box(room, p.x1 - p.x0, H, p.z1 - p.z0, (p.x0 + p.x1) / 2, 0, (p.z0 + p.z1) / 2, [front, front, cap, cap, side, side]).castShadow = false;
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(p.x1 - p.x0, H, p.z1 - p.z0)), edgeMat);
+    edges.position.set((p.x0 + p.x1) / 2, H / 2, (p.z0 + p.z1) / 2); room.add(edges);
+    box(room, p.x1 - p.x0 + 1, 9, p.z1 - p.z0 + 1, (p.x0 + p.x1) / 2, 0, (p.z0 + p.z1) / 2, skirt).castShadow = false;
   }
   box(room, SILL.x1, SILL.h, SILL.z1, SILL.x1 / 2, 0, SILL.z1 / 2, wallMat).castShadow = false;
   box(room, 1, 9, SILL.z1, SILL.x1 + 0.5, 0, SILL.z1 / 2, '#4b4142').castShadow = false;
