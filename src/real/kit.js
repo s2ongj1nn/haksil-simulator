@@ -1,4 +1,4 @@
-// 사실적인 보기의 부품: 재질과 모양 만들기. 길이 단위는 m.
+// 3D 화면의 부품: 재질과 모양 만들기. 길이 단위는 m.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROOM } from '../data.js';
@@ -34,6 +34,9 @@ function patch(s) {
   s.fragmentShader = put(s.fragmentShader, 'lights_fragment_maps', LIGHT);
 }
 
+// 천장판: 조명과 송풍구 자리는 뚫어 둔다
+const pierced = (holes) => { const cut = holes.map(([x, z, a, b]) => `(abs(vAt.x - ${x.toFixed(4)}) < ${a.toFixed(4)} && abs(vAt.z - ${z.toFixed(4)}) < ${b.toFixed(4)})`).join(' || '); return (s) => { patch(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `if (${cut}) discard;\n#include <map_fragment>`); }; };
+
 // raw: 재질 이름별 무늬 데이터(textures.js의 결과)
 export function materials(raw) {
   const made = new Map(), sheets = new Map();
@@ -57,7 +60,7 @@ export function materials(raw) {
   const plain = (color, roughness = 0.5, extra = {}) => once(`f:${color}:${roughness}:${JSON.stringify(extra)}`, () => make({ color, roughness, ...extra }));
   return {
     paint, plain,
-    carpet: () => skin('carpet', { color: '#eaf4ff' }), vinyl: () => skin('vinyl'), wall: () => skin('plaster'), pillar: () => skin('plaster', { transparent: true }), pillarTop: () => plain('#000000', 1, { emissive: '#7d8487', transparent: true }), ceiling: () => skin('ceiling'), cork: () => skin('cork'), quilt: () => skin('quilt'),
+    carpet: () => skin('carpet', { color: '#eaf4ff' }), vinyl: () => skin('vinyl'), wall: () => skin('plaster'), pillar: () => skin('plaster', { transparent: true }), pillarTop: () => plain('#000000', 1, { emissive: '#7d8487', transparent: true }), ceiling: (holes) => { const c = skin('ceiling'); c.onBeforeCompile = pierced(holes); return c; }, cork: () => skin('cork'), quilt: () => skin('quilt'),
     card: (color = '#ffffff') => skin('cardboard', { color }), steel: () => skin('brushed', { metalness: 0.92 }), cloth: (color) => skin('fabric', { color }),
     walnut: () => skin('walnut', { clearcoat: 0.25, clearcoatRoughness: 0.35 }), espresso: () => skin('espresso'), oak: () => skin('oak'),
     honey: () => skin('honey', { clearcoat: 0.3, clearcoatRoughness: 0.4 }), orange: () => skin('orange', { clearcoat: 0.2 }), molding: () => skin('molding'),

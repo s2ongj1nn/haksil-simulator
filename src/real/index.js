@@ -1,4 +1,4 @@
-// 사실적인 보기: 방의 빛을 배치가 바뀔 때마다 한 번 계산해 두고(bake.js), 화면은 게임처럼 바로 그린다.
+// 3D 화면: 방의 빛을 배치가 바뀔 때마다 한 번 계산해 두고(bake.js), 화면은 게임처럼 바로 그린다.
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { ROOM, MOLDINGS } from '../data.js';
@@ -6,7 +6,7 @@ import { materials, LIFT } from './kit.js';
 import { buildProp } from './props.js';
 import { buildRoom, GLASS, MIRROR, PANEL } from './room.js';
 import { TEXTURES } from './textures.js';
-import { ROOM_CELLS, LOOKS, roomTints, bounce, settle } from './bake.js';
+import { ROOM_CELLS, LOOKS, roomTints, bounce, settle, spill } from './bake.js';
 import { makePool } from './pool.js';
 
 const W = ROOM.w / 100, H = ROOM.h / 100, D = ROOM.d / 100, WALLS = ['north', 'south', 'east', 'west'];
@@ -17,18 +17,20 @@ export function createReal(renderer, { small, redraw }) {
   const scene = new THREE.Scene(), root = new THREE.Group(); // 모양은 m, 화면은 cm
   scene.background = new THREE.Color('#dfe3e6'); root.scale.setScalar(100); scene.add(root);
   let mats, room, tints, blank, state = null, solved = null, busy = false, dirty = false, lit = false;
-  const props = new Map(), items = new Map(), sent = new Set(), lens = [];
+  const props = new Map(), items = new Map(), sent = new Set(), lens = [], halos = [];
 
-  // ── 준비: 무늬를 그리고 방을 만든다. 버튼을 누르기 전에 미리 불러도 된다.
-  let ready = null, drawn = null;
-  const paint = () => (drawn ??= Promise.all(Object.keys(TEXTURES).map(async (name) => [name, await pool.run({ job: 'texture', name, q: small ? 0.5 : 1 })])));
+  // ── 준비: 무늬를 그리고 방을 만든다. 무늬는 화면을 열자마자 그리기 시작한다.
+  let ready = null;
+  const drawn = Promise.all(Object.keys(TEXTURES).map(async (name) => [name, await pool.run({ job: 'texture', name, q: small ? 0.5 : 1 })]));
   const prepare = () => (ready ??= (async () => {
-    const raw = Object.fromEntries(await paint());
+    const raw = Object.fromEntries(await drawn);
     mats = materials(raw);
     tints = roomTints({ carpet: raw.carpet.tint, vinyl: raw.vinyl.tint, ceiling: raw.ceiling.tint, wall: raw.plaster.tint });
     room = Object.fromEntries(Object.entries(buildRoom(mats)).map(([name, shape]) => [name, place(`room:${name}`, shape)]));
-    const lamp = new THREE.MeshBasicMaterial(); lamp.color.setRGB(21, 21, 20.3);
-    for (const x of PANEL.xs) { const p = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w, PANEL.d), lamp); p.rotation.x = Math.PI / 2; p.position.set(x, PANEL.y - 0.001, PANEL.z); room.roof.group.add(p); }
+    for (const x of PANEL.xs) {
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w, PANEL.d), LAMP_SKIN), h = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w + 1.6, PANEL.d + 1.6), HALO); p.rotation.x = h.rotation.x = Math.PI / 2;
+      p.position.set(x, PANEL.y, PANEL.z); h.position.set(x, H - 0.034, PANEL.z); room.roof.group.add(p, h); halos.push(h);
+    }
     room.west.group.add(glass(GLASS, 1, WINDOW_SHADE)); room.eastDecor.group.add(glass(MIRROR, -1, MIRROR_SHADE));
   })());
 
@@ -46,17 +48,19 @@ export function createReal(renderer, { small, redraw }) {
   const remove = (part) => { root.remove(part.group); part.group.children.forEach((m) => m.geometry.deleteAttribute('position') && m.geometry.dispose()); };
 
   // ── 창문과 거울에 비친 모습
-  let nested = false;
+  let nested = false, frozen = false;
   function glass({ x, y0, y1, z0, z1 }, face, shader) {
     const r = new Reflector(new THREE.PlaneGeometry(z1 - z0, y1 - y0), { textureWidth: 512, textureHeight: 512, multisample: 4, shader, clipBias: 0.001 });
     r.position.set(x, (y0 + y1) / 2, (z0 + z1) / 2); r.rotation.y = (face * Math.PI) / 2;
     const render = r.onBeforeRender;
     r.onBeforeRender = (...a) => {
-      if (nested) return; // 거울 속 거울은 그리지 않는다
+      if (nested || frozen) return; // 거울 속 거울은 그리지 않는다
       nested = true; const seen = Object.values(room).map((p) => p.group.visible);
       Object.entries(room).forEach(([name, p]) => { p.group.visible = state.decor || !name.endsWith('Decor'); }); // 숨긴 벽도 거울에는 비친다
       lens.forEach((l) => { if (l !== r) l.visible = false; });
+      LAMP_SKIN.uniforms.gain.value = 21; halos.forEach((h) => { h.visible = false; });
       render.apply(r, a);
+      LAMP_SKIN.uniforms.gain.value = SEEN; halos.forEach((h) => { h.visible = true; });
       lens.forEach((l) => { l.visible = true; });
       Object.values(room).forEach((p, i) => { p.group.visible = seen[i]; }); nested = false;
     };
@@ -74,7 +78,8 @@ export function createReal(renderer, { small, redraw }) {
     show(null); lens.forEach((l) => { l.visible = false; });
     // 찍는 자리를 가리는 높은 가구는 잠깐 숨긴다
     const near = state.items.filter((it) => Math.hypot(it.x - 360, it.z - 155) < Math.hypot(it.w, it.d) / 2 + 20 && solved.get(it.id).y + it.h > 100).map((it) => items.get(it.id).group);
-    near.forEach((g) => { g.visible = false; }); eye.update(renderer, scene); near.forEach((g) => { g.visible = true; });
+    const off = [...near, ...halos]; off.forEach((g) => { g.visible = false; }); LAMP_SKIN.uniforms.gain.value = 21;
+    eye.update(renderer, scene); LAMP_SKIN.uniforms.gain.value = SEEN; off.forEach((g) => { g.visible = true; });
     mirrorMap = filter.fromCubemap(cube.texture, old); scene.environment = mirrorMap.texture;
     lens.forEach((l) => { l.visible = true; });
   }
@@ -102,7 +107,8 @@ export function createReal(renderer, { small, redraw }) {
   async function relight() {
     busy = true;
     while (dirty) {
-      dirty = false;
+      const started = performance.now(), draft = again ? false : !lit || slow; // 처음이나 계산이 오래 걸리는 기기에서는 거칠게 먼저 보여주고 다듬는다
+      dirty = again = false;
       const used = [...Object.entries(room).filter(([name]) => state.decor || !name.endsWith('Decor')).map(([, p]) => p), ...items.values()], fresh = used.filter((p, i) => !sent.has(p.key) && used.findIndex((q) => q.key === p.key) === i);
       let base = ROOM_CELLS;
       const parts = used.map((p) => { const { x, y, z } = p.group.position, a = p.group.rotation.y, s = { key: p.key, x, y, z, cos: Math.cos(a), sin: Math.sin(a), base }; base += (p.shape.blocks.length / 9) * 6; return s; });
@@ -115,25 +121,21 @@ export function createReal(renderer, { small, redraw }) {
       await pool.all({ job: 'glow', glow: bounce(direct, faces, colors) });
       const results = await Promise.all(used.map(async (p, part) => {
         const n = p.shape.points.length / 7, out = new Float32Array(n * 4), chunk = 3000;
-        await Promise.all(Array.from({ length: Math.ceil(n / chunk) }, async (_, i) => out.set(await pool.run({ job: 'gather', part, from: i * chunk, to: Math.min(n, (i + 1) * chunk), shadow: 12, rays: 48 }), i * chunk * 4)));
-        return settle(out, p.shape.grids);
+        await Promise.all(Array.from({ length: Math.ceil(n / chunk) }, async (_, i) => out.set(await pool.run({ job: 'gather', part, from: i * chunk, to: Math.min(n, (i + 1) * chunk), shadow: draft ? 4 : 12, rays: draft ? 16 : 48 }), i * chunk * 4)));
+        settle(out, p.shape.grids);
+        return p === room.roof ? spill(out, p.shape.points) : out;
       }));
       used.forEach((p, k) => p.meshes.forEach(({ bake, pick }) => {
         const to = bake.array, from = results[k];
         for (let i = 0; i < pick.length; i++) { const a = i * 4, b = pick[i] * 4; to[a] = from[b]; to[a + 1] = from[b + 1]; to[a + 2] = from[b + 2]; to[a + 3] = from[b + 3]; }
         bake.needsUpdate = true;
       }));
-      stale = true; lit = true; redraw();
+      if (!draft) slow = performance.now() - started > 250; else if (!dirty) dirty = again = true;
+      stale = true; lit = true; shown(); redraw();
     }
-    busy = false; waiting.splice(0).forEach((f) => f());
+    busy = false;
   }
-  let stale = true, done = ''; const waiting = [];
-  // 처음 누를 때 멈칫하지 않도록 반사와 셰이더까지 미리 만들어 둔다
-  async function warm(camera, ...now) {
-    await prepare(); update(...now); await settled(); if (stale) { stale = false; reflectRoom(); }
-    renderer.toneMapping = THREE.ACESFilmicToneMapping; const wait = renderer.compileAsync(scene, camera); renderer.toneMapping = THREE.NoToneMapping; await wait;
-  }
-  const settled = () => (busy || dirty ? new Promise((ok) => waiting.push(ok)) : Promise.resolve());
+  let stale = true, done = '', slow = false, again = false, shown; const first = new Promise((ok) => { shown = ok; });
 
   // ── 그리기: 밖에서 보면 앞을 가리는 벽을 숨긴다
   function show(camera, plan) {
@@ -144,17 +146,31 @@ export function createReal(renderer, { small, redraw }) {
     mats.pillar().opacity = mats.pillarTop().opacity = !plan && p && p.z > ROOM.d ? 0.25 : 1;
   }
   const size = new THREE.Vector2(), sharp = small ? 0.5 : 0.8;
-  function render(camera, plan) {
+  function render(camera, plan, light) { // light: 아주 느린 기기에서는 거울과 창문에 비치는 모습을 새로 그리지 않는다
+    frozen = light;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.85;
-    if (stale && lit && !busy) { stale = false; reflectRoom(); }
+    if (stale && lit && (!busy || !mirrorMap)) { stale = false; reflectRoom(); }
     if (!scene.environment) reflectRoom();
     show(camera, plan);
     renderer.getDrawingBufferSize(size); lens.forEach((l) => l.getRenderTarget().setSize(Math.round(size.x * sharp), Math.round(size.y * sharp)));
     renderer.render(scene, camera); renderer.toneMapping = THREE.NoToneMapping;
   }
-  return { small, paint, prepare, update, render, lit: () => lit, settled, warm };
+  return { prepare, update, render, first, lit: () => lit, refresh: () => { stale = true; } };
 }
 
+// 조명 덮개: 가장자리와 비스듬히 본 쪽이 조금 어둡고, 안쪽 발광판의 옅은 얼룩이 비친다. 방에 비칠 때는 실제 밝기(21)로 그린다.
+const SEEN = 1.05, FLAT = 'varying vec2 vAt; varying vec3 vPos; void main() { vAt = position.xy; vPos = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }';
+const HALF = `vec2(${(PANEL.w / 2).toFixed(4)}, ${(PANEL.d / 2).toFixed(4)})`;
+const LAMP_SKIN = new THREE.ShaderMaterial({ uniforms: { gain: { value: SEEN } }, vertexShader: FLAT, fragmentShader: `uniform float gain; varying vec2 vAt; varying vec3 vPos;
+void main() { vec2 e = ${HALF} - abs(vAt); float rim = smoothstep(-.004, .05, min(e.x, e.y)), tilt = abs(normalize(cameraPosition - vPos).y);
+  float cells = .5 + .25 * cos(vAt.x * 62.8) + .25 * cos(vAt.y * 62.8);
+  gl_FragColor = vec4(vec3(.93, .975, 1.) * gain * mix(.34, 1., rim) * mix(.86, 1., cells) * mix(.55, 1., pow(tilt, .6)), 1.);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}` });
+// 카메라로 볼 때 밝은 조명 둘레로 번지는 푸르스름한 빛
+const HALO = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, vertexShader: FLAT, fragmentShader: `varying vec2 vAt; varying vec3 vPos;
+void main() { float d = length(max(abs(vAt) - ${HALF}, 0.)); gl_FragColor = vec4(vec3(.78, .87, 1.) * (.10 * exp(-d * 6.) + .10 * exp(-d * 2.2)) * smoothstep(.8, .35, d), 1.); }` });
 const VERTEX = `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vPos;
 void main() { vUv = textureMatrix * vec4(position, 1.); vPos = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
 const reflecting = (name, body) => ({

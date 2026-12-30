@@ -3,7 +3,7 @@
 import { ROOM, MAT, WINDOW } from '../data.js';
 
 const W = ROOM.w / 100, H = ROOM.h / 100, D = ROOM.d / 100, CELL = 0.3;
-export const LAMP = { xs: [1.35, 3.45, 5.65], w: 1.214, d: 0.298, y: H - 0.003, z: D / 2, color: [20.3, 20.3, 19.6] };
+export const LAMP = { xs: [1.35, 3.45, 5.65], w: 1.194, d: 0.294, y: H - 0.003, z: D / 2, color: [20.3, 20.3, 19.6] };
 
 // ── 방의 여섯 면을 CELL 간격 칸으로 나눈다. 튄 빛은 칸마다 한 값으로 본다.
 const nx = Math.ceil(W / CELL), ny = Math.ceil(H / CELL), nz = Math.ceil(D / CELL);
@@ -153,6 +153,14 @@ export function gather(scene, part, points, from, to, glow, shadow, rays) {
     const q = i * 7, a = points[q], b = points[q + 2], n = points[q + 3], m = points[q + 5], ax = n * cos + m * sin, az = -n * sin + m * cos, px = a * cos + b * sin + x, py = points[q + 1] + y, pz = -a * sin + b * cos + z, at = (i - from) * 4;
     if (inside(scene, px + ax * 0.0025, py + points[q + 4] * 0.0025, pz + az * 0.0025)) { out[at + 3] = -1; continue; }
     light(scene, px, py, pz, ax, points[q + 4], az, points[q + 6], points[q + 6] ? Math.ceil(shadow / 3) : shadow, points[q + 6] ? Math.ceil(rays / 2) : rays, glow, out, at);
+  }
+  return out;
+}
+// 천장은 조명과 나란해서 바로 받는 빛이 없다. 덮개 둘레로 새어 퍼지는 빛을 거리에 따라 더한다. (세기는 사진의 천장 밝기에 맞춘 값)
+export function spill(out, points) {
+  for (let i = 0; i < out.length / 4; i++) {
+    let e = 0.24; for (const x of LAMP.xs) e += 0.4 * Math.exp(-Math.hypot(Math.max(0, Math.abs(points[i * 7] - x) - LAMP.w / 2), Math.max(0, Math.abs(points[i * 7 + 2] - LAMP.z) - LAMP.d / 2)) / 0.42);
+    out[i * 4] += e * 0.95; out[i * 4 + 1] += e * 0.98; out[i * 4 + 2] += e * 1.06;
   }
   return out;
 }

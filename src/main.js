@@ -2,13 +2,11 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ROOM, MAT, DOOR, PILLARS, SINK, TILE, MOLDINGS, TYPES, CURRENT, CATALOG } from './data.js';
 import { footprint, bounds, solve, carried, problems, gaps, place, foldTable, foldMattress, landing, DOOR_SWING } from './layout.js';
-import { buildItem, buildRoom, dispose } from './models.js';
 import { createReal } from './real/index.js';
 import { initBoard } from './board.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-const real = { on: false, view: null }; // 실제처럼 보기 상태
 const HINT = $('#hint').textContent;
 const HINT_EYE = '빈 곳을 끌면 둘러보고, 바닥을 누르면 그쪽으로 걸어갑니다. 두 손가락을 벌리거나 휠, 방향키로도 걷습니다. 가구는 끌면 옮겨지고, 두 번 연달아 누르면 90° 돕니다.';
 const WALK = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
@@ -59,19 +57,9 @@ try {
   $('#nogl').hidden = false; $('#loading').hidden = true;
   throw e;
 }
-renderer.shadowMap.enabled = true;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-const scene = new THREE.Scene();
-scene.background = new THREE.Color('#dfe3e6');
-scene.add(new THREE.HemisphereLight('#fcfdfb', '#6f6d67', 2.55));
-const sun = new THREE.DirectionalLight('#fcfdfb', 1.15); // 천장 조명처럼 거의 바로 위에서 비춘다. 밝기와 색은 실제처럼 보기에 맞췄다
-sun.position.set(ROOM.w / 2 + 20, 900, ROOM.d / 2 + 90); sun.target.position.set(ROOM.w / 2, 0, ROOM.d / 2);
-sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 1.5; sun.shadow.radius = 6;
-Object.assign(sun.shadow.camera, { left: -450, right: 450, top: 350, bottom: -350, near: 100, far: 1300 });
-scene.add(sun, sun.target);
-
-const { room, molding, walls, decor, pillarMats } = buildRoom();
-scene.add(room);
+const small = matchMedia('(pointer: coarse)').matches || innerWidth < 800;
+const view3d = createReal(renderer, { small, redraw: () => draw() });
 
 const swingShape = new THREE.Shape(DOOR_SWING.map(([x, z]) => new THREE.Vector2(x, z)));
 const swing = new THREE.Mesh(new THREE.ShapeGeometry(swingShape),
@@ -125,8 +113,7 @@ function slide() {
 function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setSize(w, h, false);
+  ratio = 0; setSharpness(0);
   persp.aspect = w / h; persp.updateProjectionMatrix();
   if (mode === '3d' && !steered) { fitRoom(); orbit.update(); }
   const s = Math.max((ROOM.w + (w < 600 ? 70 : 90)) / w, (ROOM.d + 110) / h) / 2;
@@ -134,11 +121,21 @@ function resize() {
   slide(); draw();
 }
 
-// ───────── 가구 메시
+// ───────── 가구를 누를 때 쓰는 모형 (화면에는 그리지 않는다)
 const meshes = new Map();
 const outline = new THREE.Group(), gapLines = new THREE.Group();
-const marks = new THREE.Scene(); // 어느 모습에서든 위에 덧그리는 표시
+const marks = new THREE.Scene(); // 방 위에 덧그리는 표시
 marks.add(swing, outline, gapLines);
+const dispose = (g) => g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+function touchable(it) { // 다리 사이가 빈 테이블과 책상만 상판과 다리로 나누고, 나머지는 상자 하나로 본다
+  const g = new THREE.Group(); g.userData.id = it.id;
+  const box = (w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d)); m.position.set(x, y + h / 2, z); g.add(m); };
+  if (it.type === 'lowTable' || it.type === 'desk') {
+    box(it.w, 5, it.d, 0, it.h - 5, 0);
+    for (const i of [-1, 1]) for (const j of [-1, 1]) box(7, it.h, 7, i * (it.w / 2 - 9), 0, j * (it.d / 2 - 8));
+  } else box(it.w, it.h, it.d, 0, 0, 0);
+  return g;
+}
 let solved = new Map(), warns = new Map();
 
 // 이미 겹쳐 있으면 거리가 의미 없으므로 재지 않는다.
@@ -146,16 +143,17 @@ const clearances = (it) => (warns.get(it.id).some((m) => m.includes('겹침')) ?
 
 function sync() {
   solved = solve(state.items); warns = problems(state.items, solved);
-  for (const [id, m] of meshes) if (!find(id)) { scene.remove(m); dispose(m); meshes.delete(id); }
+  for (const [id, m] of meshes) if (!find(id)) { dispose(m); meshes.delete(id); }
   for (const it of state.items) {
-    const key = `${it.type}|${it.w}|${it.d}|${it.h}|${it.color}|${it.fold}`;
+    const key = `${it.type}|${it.w}|${it.d}|${it.h}`;
     let m = meshes.get(it.id);
     if (!m || m.userData.key !== key) {
-      if (m) { scene.remove(m); dispose(m); }
-      m = buildItem(it); m.userData.key = key; meshes.set(it.id, m); scene.add(m);
+      if (m) dispose(m);
+      m = touchable(it); m.userData.key = key; meshes.set(it.id, m);
     }
     m.position.set(it.x, solved.get(it.id).y, it.z);
     m.rotation.y = (it.rot * Math.PI) / 180;
+    m.updateMatrixWorld(); // 그리지 않는 모형이라 직접 갱신해야 옮긴 자리에서 다시 잡힌다
   }
   for (const g of [outline, gapLines]) { dispose(g); g.clear(); }
   const edge = (it, color) => {
@@ -173,9 +171,7 @@ function sync() {
     const l = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: '#ffb000', depthTest: false }));
     l.renderOrder = 5; gapLines.add(l);
   }
-  molding.color.set(MOLDINGS.find(([n]) => n === state.molding)[1]);
-  decor.forEach((d) => { d.visible = state.decor; });
-  draw(); if (real.on) real.view.update(state, solved);
+  draw(); view3d.update(state, solved);
 }
 
 // ───────── 이름표
@@ -233,20 +229,41 @@ function drawLabels() {
   }
 }
 
-let queued = false;
+let queued = false, rest = 0;
 function draw() {
   if (queued) return;
   queued = true;
-  requestAnimationFrame(() => {
+  requestAnimationFrame((now) => {
     queued = false;
-    const p = cam().position;
-    for (const { g, inside } of walls) g.visible = mode !== 'plan' && inside(p);
-    for (const m of pillarMats) m.opacity = mode === '3d' && p.z > ROOM.d ? 0.25 : 1;
-    renderer.autoClear = true;
-    if (real.on && real.view.lit()) real.view.render(cam(), mode === 'plan'); else renderer.render(scene, cam());
-    renderer.autoClear = false; renderer.render(marks, cam());
+    if (view3d.lit()) {
+      setSharpness(pace.level && !pace.still ? pace.level : 0); pace.still = false;
+      renderer.autoClear = true; view3d.render(cam(), mode === 'plan', pace.level > 2);
+      renderer.autoClear = false; renderer.render(marks, cam());
+      measure(now);
+    }
     drawLabels();
   });
+}
+// 느린 기기에서는 움직이는 동안만 해상도를 낮추고, 멈추면 선명하게 한 번 다시 그린다.
+const pace = { level: 0, last: 0, slow: [], before: 0, fixed: false, still: false };
+const SHARP = [small ? 1.5 : 2, 1.25, 1, 0.75];
+let ratio = 0;
+function setSharpness(level) {
+  const next = Math.min(devicePixelRatio, SHARP[level]);
+  if (next === ratio) return;
+  ratio = next; renderer.setPixelRatio(ratio); renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+}
+function measure(now) {
+  const gap = now - pace.last; pace.last = now;
+  if (gap < 200) pace.slow.push(gap); else pace.slow.length = 0;
+  if (pace.slow.length >= 14) {
+    const typical = pace.slow.sort((a, b) => a - b)[7]; pace.slow.length = 0;
+    if (pace.before && typical > pace.before * 0.85) { pace.level--; pace.fixed = true; } // 낮춰도 빨라지지 않으면(절전 모드 등) 되돌리고 그만둔다
+    pace.before = 0;
+    if (!pace.fixed && typical > 27 && pace.level < 3) { pace.level++; pace.before = typical; }
+  }
+  clearTimeout(rest);
+  if (pace.level) rest = setTimeout(() => { pace.still = true; draw(); }, 220);
 }
 orbit.addEventListener('change', draw); pan.addEventListener('change', draw);
 
@@ -519,20 +536,6 @@ addEventListener('beforeunload', (e) => { if (edited()) e.preventDefault(); });
 
 $('#decor').onchange = (e) => commit(() => { state.decor = e.target.checked; });
 
-// ───────── 실제처럼 보기: 보던 시점 그대로 화질만 바꾼다
-const makeReal = () => (real.view ??= createReal(renderer, { small: matchMedia('(pointer: coarse)').matches || innerWidth < 800, redraw: draw }));
-async function setReal(on) {
-  real.on = on; $('#real-btn').setAttribute('aria-pressed', on);
-  if (!on) return draw();
-  $('#real-btn').classList.add('busy');
-  try {
-    await makeReal().prepare();
-    if (real.on) { real.view.update(state, solved); await real.view.settled(); draw(); }
-  } catch (e) { console.warn(e); real.on = false; real.view = null; $('#real-btn').setAttribute('aria-pressed', false); toast('실제 모습을 그리지 못했습니다. 다시 눌러주세요'); }
-  $('#real-btn').classList.remove('busy');
-}
-$('#real-btn').onclick = () => setReal(!real.on);
-
 // 카펫 수량: 온장 + 가장자리 조각 (한 장에서 나오는 조각 수로 계산)
 const L = MAT.x1 - MAT.x0, D = MAT.z1 - MAT.z0, full = Math.floor(L / TILE) * Math.floor(D / TILE);
 const strip = (rest, run) => (rest ? Math.ceil(Math.ceil(run / TILE) / Math.floor(TILE / rest)) : 0);
@@ -547,8 +550,10 @@ if (old) toast('학실 구조가 고쳐져 새 기본 배치로 시작합니다.
 board = initBoard({ $, el, toast, view, uploaded, leave, viewing: () => !!mine, serialize: () => serialize(state) });
 $('#viewing-save').hidden = !board;
 if (shared) view(shared, '공유받은 배치', '공유받은 배치의 사본');
-$('#loading').hidden = true; document.body.classList.remove('loading');
-// 별 버튼을 누르면 바로 보이도록 한가할 때 미리 준비해 둔다. 휴대폰은 무늬만 그려 둔다.
-attempt(() => { const v = makeReal(); v.paint().then(() => { if (!v.small) return new Promise((ok) => setTimeout(ok, 500)).then(() => v.warm(persp, state, solved)); }).catch(console.warn); });
+document.body.classList.remove('loading'); slide();
+const failed = (e) => { console.warn(e); $('#loading').hidden = false; $('#loading').textContent = '3D 화면을 그리지 못했습니다. 페이지를 다시 열어주세요.'; };
+view3d.prepare().then(async () => { view3d.update(state, solved); await view3d.first; $('#loading').hidden = true; draw(); }).catch(failed);
+canvas.addEventListener('webglcontextlost', () => failed('그래픽 메모리 부족'));
+canvas.addEventListener('webglcontextrestored', () => { view3d.refresh(); $('#loading').hidden = true; draw(); });
 // 이미 열어둔 탭에 공유 링크를 붙여 넣으면 주소의 # 뒤만 바뀌므로 다시 읽는다.
 addEventListener('hashchange', () => { if (/^#[kp]=/.test(location.hash)) location.reload(); });

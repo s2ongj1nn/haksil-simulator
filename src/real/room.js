@@ -6,7 +6,10 @@ import { Kit } from './kit.js';
 const c = (v) => v / 100;
 const W = c(ROOM.w), D = c(ROOM.d), H = c(ROOM.h);
 
-export const PANEL = { xs: [1.35, 3.45, 5.65], w: 1.214, d: 0.298, y: H - 0.003, z: D / 2 }; // 천장 조명
+export const PANEL = { xs: [1.35, 3.45, 5.65], w: 1.194, d: 0.294, y: H + 0.009, z: D / 2 }; // 천장에 묻힌 평판 조명
+const VENTS = [[2.35, 0.62], [4.55, 2.42]]; // 네모 송풍구
+// 천장판을 뚫어 조명과 송풍구가 안으로 들어가 보이게 할 자리: 가운데 x, z와 절반 크기
+export const HOLES = [...PANEL.xs.map((x) => [x, PANEL.z, PANEL.w / 2, PANEL.d / 2]), ...VENTS.map(([x, z]) => [x, z, 0.2, 0.2])];
 // 창유리와 거울이 놓이는 자리 (index.js에서 반사면을 붙인다)
 export const GLASS = { x: -0.061, y0: c(WINDOW.y0), y1: c(WINDOW.y0 + WINDOW.h), z0: c(WINDOW.z0), z1: c(WINDOW.z1) };
 export const MIRROR = { x: W - 0.0165, y0: 1.095, y1: 1.885, z0: c(SINK.z0 + SINK.z1) / 2 - 0.195, z1: c(SINK.z0 + SINK.z1) / 2 + 0.195 };
@@ -59,12 +62,28 @@ export function buildRoom(m) {
   k.box(0.075, 0.08, wz1 - wz0 + 0.06, 0.02, wy1 - 0.075, zm, m.paint('#d9d8d1', 0.42), 0.012); k.rod([0.03, wy1 - 0.1, wz0 + 0.03], [0.03, wy1 - 0.1, wz1 - 0.03], 0.017, m.cloth('#d8d5cb')); // 롤 블라인드
 
   // ── 천장, 조명, 환기구
-  k = roof; face(roof, W, D, [W / 2, H, D / 2], [Math.PI / 2, 0, 0], m.ceiling(), 0.08);
-  const trim = m.paint('#e6e6e1', 0.45), { z } = PANEL;
-  for (const x of PANEL.xs) for (const q of [-1, 1]) { k.box(1.25, 0.008, 0.018, x, H - 0.008, z + q * 0.158, trim, 0.002); k.box(0.018, 0.008, 0.334, x + q * 0.616, H - 0.008, z, trim, 0.002); }
-  const vent = (x, z) => { const v = m.paint('#d3d2cb', 0.5); for (let i = 0; i < 5; i++) { const s = 0.42 - i * 0.084, y = H - 0.006 - i * 0.004; for (const q of [-1, 1]) { k.box(s, 0.006, 0.026, x, y, z + (q * s) / 2, v, 0.001, { rot: [q * 0.55, 0, 0] }); k.box(0.026, 0.006, s, x + (q * s) / 2, y, z, v, 0.001, { rot: [0, 0, -q * 0.55] }); } } k.box(0.4, 0.001, 0.4, x, H - 0.0012, z, m.black(), 0); };
-  vent(2.35, 0.62); vent(4.55, 2.42);
-  for (const z of [0.95, 2.1]) { k.box(0.13, 0.006, 1.0, 0.55, H - 0.006, z, trim, 0.002); for (const q of [-0.022, 0.022]) k.box(0.014, 0.0065, 0.96, 0.55 + q, H - 0.0068, z, m.black(), 0); }
+  k = roof; face(roof, W, D, [W / 2, H, D / 2], [Math.PI / 2, 0, 0], m.ceiling(HOLES), 0.08);
+  const trim = m.paint('#c9cccd', 0.4), { z } = PANEL, lip = m.plain('#ffffff', 0.6, { emissive: '#e9f1ff', emissiveIntensity: 0.3 });
+  for (const x of PANEL.xs) for (const q of [-1, 1]) { // 얇은 테두리와, 덮개 빛을 받는 안쪽 턱
+    k.box(PANEL.w + 0.03, 0.005, 0.016, x, H - 0.005, z + q * (PANEL.d / 2 + 0.007), trim, 0.0015); k.box(0.016, 0.005, PANEL.d, x + q * (PANEL.w / 2 + 0.007), H - 0.005, z, trim, 0.0015);
+    k.box(PANEL.w, 0.013, 0.002, x, H - 0.003, z + q * PANEL.d / 2, lip, 0); k.box(0.002, 0.013, PANEL.d, x + q * PANEL.w / 2, H - 0.003, z, lip, 0);
+  }
+  // 바깥 네모(한 변 a, 높이 ya)에서 안쪽 네모(b, yb)로 이어지는 네 면
+  const funnel = (x, vz, a, ya, b, yb, mat, both) => {
+    const p = [], at = (s, y, i) => [x + (s / 2) * [-1, 1, 1, -1][i], y, vz + (s / 2) * [-1, -1, 1, 1][i]];
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; p.push(...at(a, ya, i), ...at(a, ya, j), ...at(b, yb, j), ...at(a, ya, i), ...at(b, yb, j), ...at(b, yb, i)); }
+    if (both) for (let i = p.length / 9 - 1; i >= 0; i--) { const t = p.slice(i * 9, i * 9 + 9); p.push(...t.slice(0, 3), ...t.slice(6, 9), ...t.slice(3, 6)); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); k.add(g, mat);
+  };
+  const vent = m.paint('#dcd7cb', 0.5);
+  for (const [x, vz] of VENTS) {
+    funnel(x, vz, 0.47, H - 0.001, 0.46, H - 0.006, vent); funnel(x, vz, 0.46, H - 0.006, 0.395, H - 0.004, vent); // 평평한 테
+    for (let i = 0; i < 3; i++) { const s = 0.395 - i * 0.105; funnel(x, vz, s, H - 0.004 + i * 0.003, s - 0.075, H + 0.036, vent, true); }
+    k.box(0.095, 0.003, 0.095, x, H + 0.003, vz, vent, 0.001); k.box(0.4, 0.001, 0.4, x, H + 0.037, vz, m.black(), 0);
+  }
+  // 창가의 천장형 에어컨: 넓은 덮개와 길게 난 바람 날개
+  const ac = m.paint('#ebebe8', 0.4), groove = m.paint('#6f7274', 0.6);
+  k.box(0.46, 0.026, 1.2, 0.38, H - 0.026, 1.2, ac, 0.012); k.box(0.094, 0.001, 1.014, 0.505, H - 0.0268, 1.2, groove, 0); k.box(0.086, 0.004, 1.006, 0.505, H - 0.0295, 1.2, ac, 0.0015); for (const x of [0.43, 0.265]) k.box(0.0025, 0.001, 1.15, x, H - 0.0266, 1.2, groove, 0);
   k.rod([6.3, H - 0.035, 2.62], [6.3, H, 2.62], 0.045, trim, 28);
 
   // ── 문

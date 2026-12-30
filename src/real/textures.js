@@ -1,4 +1,4 @@
-// 사실적인 보기에 쓰는 재질 무늬. 사진 없이 모두 계산해서 그린다(외부 이미지·저작권 문제 없음). 화면이 멈추지 않게 worker.js에서 돌린다.
+// 3D 화면에 쓰는 재질 무늬. 사진 없이 모두 계산해서 그린다(외부 이미지·저작권 문제 없음). 화면이 멈추지 않게 worker.js에서 돌린다.
 
 // ── 이어 붙여도 티가 안 나는 잡음
 function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -76,7 +76,7 @@ export function plaster(q) {
     return { c: [234 * t, 238 * t, 235 * t], h: roll(u, v), r: 0.62 + (b - 0.5) * 0.12 };
   });
 }
-// 미네랄 텍스 천장: 30×60cm, 벌레 먹은 듯한 잔구멍
+// 미네랄 텍스 천장: 30×60cm를 반 장씩 어긋나게, 벌레 먹은 듯한 잔구멍
 export function ceiling(q) {
   const n = 1024 * q, r = rng(41), pits = new Float32Array(n * n), soft = fbm(24, 24, 3, 42), warm = fbm(3, 3, 3, 43);
   for (let k = 0; k < 2600; k++) {
@@ -87,9 +87,9 @@ export function ceiling(q) {
     }
   }
   return surface(n, n, [1.2, 1.2], 0.0022, (u, v, i, j) => {
-    const x = u * 2, y = v * 4, ex = Math.min(x % 1, 1 - (x % 1)) * 600, ey = Math.min(y % 1, 1 - (y % 1)) * 300, gap = clamp(1.7 - Math.min(ex, ey)), p = pits[j * n + i];
-    const t = 0.97 + (warm(u, v) - 0.5) * 0.05 - p * 0.3 - gap * 0.35 + (soft(u, v) - 0.5) * 0.04;
-    return { c: [240 * t, 240 * t, 235 * t], h: 1 - p * 0.8 - gap + soft(u, v) * 0.1, r: 0.92 };
+    const y = v * 4, x = u * 2 + ((y | 0) % 2) * 0.5, ex = Math.min(x % 1, 1 - (x % 1)) * 600, ey = Math.min(y % 1, 1 - (y % 1)) * 300, gap = clamp(1.7 - Math.min(ex, ey)), p = pits[j * n + i];
+    const t = 0.97 + (warm(u, v) - 0.5) * 0.05 - p * 0.42 - gap * 0.35 + (soft(u, v) - 0.5) * 0.04;
+    return { c: [236 * t, 238 * t, 241 * t], h: 1 - p * 0.8 - gap + soft(u, v) * 0.1, r: 0.92 };
   });
 }
 // ── 가구
