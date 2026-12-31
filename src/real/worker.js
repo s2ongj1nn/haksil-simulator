@@ -28,10 +28,14 @@ const cache = cachedRequest(() => {
   return request;
 });
 
+// 빈 저장소에서는 다른 워커가 큰 무늬를 쓰는 동안 get 요청이 줄지어 대기한다.
+// 작업 시작 전에 한 번 확인해 최초 방문에서는 바로 그린다.
+const populated = cache.then((db) => db && cachedRequest(() => db.transaction('maps').objectStore('maps').count()));
+
 async function texture(name, q) {
   const db = await cache;
   const key = [name, q];
-  if (db) {
+  if (db && await populated) {
     const entry = await cachedRequest(() => db.transaction('maps').objectStore('maps').get(key));
     if (entry?.version === TEXTURE_VERSION) return entry.map;
   }

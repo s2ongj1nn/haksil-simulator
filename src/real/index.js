@@ -5,7 +5,8 @@ import { ROOM, MOLDINGS, CARPETS } from '../data.js';
 import { materials, LIFT, YARN } from './kit.js';
 import { buildProp } from './props.js';
 import { buildRoom, GLASS, MIRROR, PANEL } from './room.js';
-import { TEXTURES } from './textures.js';
+import info from '../../build/textures.json';
+import { preview } from './preview.js';
 import { ROOM_CELLS, LOOKS, roomTints, bounce, settle, spill } from './bake.js';
 import { makePool } from './pool.js';
 
@@ -19,13 +20,11 @@ export function createReal(renderer, { small, redraw }) {
   let mats, room, tints, blank, plains, state = null, solved = null, busy = false, dirty = false, lit = false;
   const props = new Map(), items = new Map(), sent = new Set(), lens = [], halos = [];
 
-  // ── 준비: 무늬를 그리고 방을 만든다. 무늬는 화면을 열자마자 그리기 시작한다.
-  let ready = null;
-  const drawn = Promise.all(Object.keys(TEXTURES).map(async (name) => [name, await pool.run({ job: 'texture', name, q: 1 })]));
+  // 빌드 때 뽑아 둔 평균 색으로 바로 모델과 조명을 준비한다.
+  let ready = null, detailed = false;
   const prepare = () => (ready ??= (async () => {
-    const raw = Object.fromEntries(await drawn);
-    mats = materials(raw);
-    plains = { vinyl: raw.vinyl.tint, ceiling: raw.ceiling.tint, wall: raw.plaster.tint };
+    mats = materials(info);
+    plains = { vinyl: info.vinyl.tint, ceiling: info.ceiling.tint, wall: info.plaster.tint };
     room = Object.fromEntries(Object.entries(buildRoom(mats)).map(([name, shape]) => [name, place(`room:${name}`, shape)]));
     for (const x of PANEL.xs) {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w, PANEL.d), LAMP_SKIN), h = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w + 1.6, PANEL.d + 1.6), HALO); p.rotation.x = h.rotation.x = Math.PI / 2;
@@ -73,16 +72,37 @@ export function createReal(renderer, { small, redraw }) {
   // ── 방 안을 여섯 방향으로 찍어 금속·유약·마루에 비치게 한다
   const cube = new THREE.WebGLCubeRenderTarget(small ? 128 : 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const eye = new THREE.CubeCamera(4, 2000, cube), filter = new THREE.PMREMGenerator(renderer); eye.position.set(360, 140, 155); scene.add(eye);
+  const previews = new Map();
   let mirrorMap = null;
+  async function prepareDetails(camera) {
+    // 화면용과 반사용 프로그램은 출력 색 공간이 다르다. 두 경우 모두 미리 링크한다.
+    const s = new THREE.Scene(); s.background = new THREE.Color(0.8, 0.8, 0.8);
+    new THREE.CubeCamera(1, 10, cube).update(renderer, s);
+    blank = filter.fromCubemap(cube.texture); scene.environment = blank.texture;
+    renderer.setRenderTarget(cube);
+    let reflected;
+    try { reflected = renderer.compileAsync(scene, camera); }
+    finally { renderer.setRenderTarget(null); }
+    await reflected;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    let screen;
+    try { screen = renderer.compileAsync(scene, camera); }
+    finally { renderer.toneMapping = THREE.NoToneMapping; }
+    await screen;
+    if (!await textures) return;
+    for (const material of previews.values()) material.dispose();
+    previews.clear();
+    detailed = true; stale = true; redraw();
+  }
   function reflectRoom() {
     const old = mirrorMap;
-    if (!old) { const s = new THREE.Scene(); s.background = new THREE.Color(0.8, 0.8, 0.8); const c = new THREE.CubeCamera(1, 10, cube); c.update(renderer, s); blank = filter.fromCubemap(cube.texture); scene.environment = blank.texture; }
     show(null); deepen(2); nested = true;
     // 찍는 자리를 가리는 높은 가구는 잠깐 숨긴다
     const near = state.items.filter((it) => Math.hypot(it.x - 360, it.z - 155) < Math.hypot(it.w, it.d) / 2 + 20 && solved.get(it.id).y + it.h > 100).map((it) => items.get(it.id).group);
     const off = [...near, ...halos]; off.forEach((g) => { g.visible = false; }); LAMP_SKIN.uniforms.gain.value = 21;
     eye.update(renderer, scene); LAMP_SKIN.uniforms.gain.value = SEEN; off.forEach((g) => { g.visible = true; });
     mirrorMap = filter.fromCubemap(cube.texture, old); scene.environment = mirrorMap.texture;
+    if (blank) { blank.dispose(); blank = null; }
     deepen(0); nested = false;
   }
 
@@ -109,6 +129,7 @@ export function createReal(renderer, { small, redraw }) {
     if (now === done) return; // 자리가 그대로면 빛도 그대로다
     done = now; dirty = true; if (!busy) relight();
   }
+  let textures, compiling = false;
   async function relight() {
     busy = true;
     while (dirty) {
@@ -137,6 +158,17 @@ export function createReal(renderer, { small, redraw }) {
       }));
       if (!draft) slow = performance.now() - started > 250; else if (!dirty) dirty = again = true;
       stale = true; lit = true; shown(); redraw();
+      if (!textures) {
+        // 같은 워커에서 비동기 캐시 조회와 다음 조명 작업의 응답이 섞이지 않게 한다.
+        textures = Promise.allSettled(Object.keys(info).map(async (name) => {
+          mats.fill(name, await pool.run({ job: 'texture', name, q: 1 }));
+        })).then((results) => {
+          const failed = results.find((r) => r.status === 'rejected');
+          if (failed) console.warn('정밀 재질 준비 실패', failed.reason);
+          return !failed;
+        });
+        await textures;
+      }
     }
     busy = false;
   }
@@ -152,15 +184,27 @@ export function createReal(renderer, { small, redraw }) {
   }
   const size = new THREE.Vector2(), sharp = small ? 0.6 : 0.8;
   function render(camera, plan, fresh) { // fresh: 거울과 창문에 비친 모습도 새로 그릴지
-    frozen = !fresh;
+    frozen = !fresh && !!mirrorMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.85;
-    if (stale && lit && (!busy || !mirrorMap)) { stale = false; reflectRoom(); }
-    if (!scene.environment) reflectRoom();
+    if (!detailed) {
+      frozen = true; show(camera, plan); deepen(2);
+      preview(scene, renderer, camera, mats.carpet(), previews);
+      deepen(0); renderer.toneMapping = THREE.NoToneMapping;
+      if (!compiling) {
+        compiling = true;
+        requestAnimationFrame(() => prepareDetails(camera).catch((error) => console.warn('반사 준비 실패', error)));
+      }
+      return;
+    }
+    if (stale && lit && (!busy || !mirrorMap)) {
+      stale = false; reflectRoom();
+    }
+
     show(camera, plan);
     renderer.getDrawingBufferSize(size); lens.forEach((l) => l.getRenderTarget().setSize(Math.round(size.x * sharp), Math.round(size.y * sharp)));
     renderer.render(scene, camera); renderer.toneMapping = THREE.NoToneMapping;
   }
-  return { prepare, update, render, first, lit: () => lit, refresh: () => { stale = true; } };
+  return { prepare, update, render, first, lit: () => lit, complete: () => detailed && !busy && !stale, refresh: () => { stale = true; } };
 }
 
 // 조명 덮개: 가장자리와 비스듬히 본 쪽이 조금 어둡고, 안쪽 발광판의 옅은 얼룩이 비친다. 방에 비칠 때는 실제 밝기(21)로 그린다.

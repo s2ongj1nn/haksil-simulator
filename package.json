@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/real/worker.js --bundle --minify --outfile=build/worker.txt && esbuild src/main.js --bundle --minify --format=iife --loader:.txt=text --define:EMULATOR=false --outfile=docs/app.js && node stamp.js",
+    "build": "esbuild src/real/worker.js --bundle --minify --outfile=build/worker.txt && node texture-info.js && esbuild src/main.js --bundle --minify --format=iife --loader:.txt=text --define:EMULATOR=false --outfile=docs/app.js && node stamp.js",
     "test": "node --test"
   },
   "dependencies": {

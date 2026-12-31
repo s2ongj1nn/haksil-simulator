@@ -282,6 +282,8 @@ function drawLabels() {
   }
 }
 
+// 실기기에서 ?perf=1로 열었을 때만 다음 화면 갱신 시점을 표시한다. 외부 전송 없음.
+let diagnose = new URLSearchParams(location.search).get('perf') === '1', firstFrame;
 let queued = false, rest = 0;
 function draw() {
   if (queued) return;
@@ -294,6 +296,14 @@ function draw() {
       renderer.autoClear = false; renderer.render(marks, cam());
       // 정지 후 화질을 복원하는 마지막 프레임은 다음 복원을 예약하지 않는다.
       if (!still) measure(now);
+      if (diagnose) {
+        const complete = view3d.complete();
+        if (complete) diagnose = false;
+        requestAnimationFrame(() => {
+          firstFrame ??= performance.now();
+          if (complete) toast(`첫 화면 ${(firstFrame / 1000).toFixed(2)}초 · 최종 화질 ${(performance.now() / 1000).toFixed(2)}초`, 10000);
+        });
+      }
     }
     drawLabels();
   });

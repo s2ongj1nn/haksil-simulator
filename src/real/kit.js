@@ -45,17 +45,27 @@ function dyeCarpet(s) {
 // 천장판: 조명과 송풍구 자리는 뚫어 둔다
 const pierced = (holes) => { const cut = holes.map(([x, z, a, b]) => `(abs(vAt.x - ${x.toFixed(4)}) < ${a.toFixed(4)} && abs(vAt.z - ${z.toFixed(4)}) < ${b.toFixed(4)})`).join(' || '); return (s) => { patch(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `if (${cut}) discard;\n#include <map_fragment>`); }; };
 
-// raw: 재질 이름별 무늬 데이터(textures.js의 결과)
+// 처음에는 크기와 평균 색만 사용하고, 원본이 도착하면 같은 재질에 연결한다.
 export function materials(raw) {
   const made = new Map(), sheets = new Map();
   const once = (key, make) => { if (!made.has(key)) made.set(key, make()); return made.get(key); };
-  const texture = (data, { px, py }, srgb) => {
-    const t = new THREE.DataTexture(data, px, py, THREE.RGBAFormat);
-    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
-    return t;
+  const sheet = (name) => {
+    if (!sheets.has(name)) {
+      const map = new THREE.DataTexture(), normalMap = new THREE.DataTexture();
+      map.colorSpace = THREE.SRGBColorSpace;
+      sheets.set(name, { map, normalMap });
+    }
+    return sheets.get(name);
   };
-  const sheet = (name) => { if (!sheets.has(name)) sheets.set(name, { map: texture(raw[name].color, raw[name], true), normalMap: texture(raw[name].normal, raw[name], false) }); return sheets.get(name); };
+  function fill(name, { color, normal, px, py }) {
+    const { map, normalMap } = sheet(name);
+    for (const t of [map, normalMap]) {
+      t.image = { data: t === map ? color : normal, width: px, height: py };
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+      t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+    }
+  }
   const make = (props, tint = [1, 1, 1], size) => {
     const m = new (props.clearcoat ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial)(props);
     m.onBeforeCompile = patch;
@@ -70,7 +80,7 @@ export function materials(raw) {
   const plain = (color, roughness = 0.5, extra = {}) => { const key = `f:${JSON.stringify(extra)}`; return toned(key, once(key, () => make({ color: '#ffffff', roughness: 1, ...extra })), color, roughness); };
   const dyed = (name, color) => toned(name, skin(name), color, 1);
   return {
-    paint, plain, postcards: () => skin('postcards'),
+    fill, paint, plain, postcards: () => skin('postcards'),
     carpet: () => { const c = skin('carpet'); c.map.colorSpace = THREE.NoColorSpace; c.onBeforeCompile = dyeCarpet; return c; }, vinyl: () => skin('vinyl'), wall: () => skin('plaster'), pillar: () => skin('plaster', { transparent: true }), pillarTop: () => once('pillarTop', () => make({ color: '#000000', emissive: '#7d8487', transparent: true })), ceiling: (holes) => { const c = skin('ceiling'); c.onBeforeCompile = pierced(holes); return c; }, cork: () => skin('cork'), quilt: () => skin('quilt'),
     card: (color = '#ffffff') => dyed('cardboard', color), steel: () => skin('brushed', { metalness: 0.92 }), cloth: (color) => dyed('fabric', color),
     walnut: () => skin('walnut', { clearcoat: 0.25, clearcoatRoughness: 0.35 }), espresso: () => skin('espresso'), oak: () => skin('oak'),
@@ -161,24 +171,30 @@ export class Kit {
   // 재질마다 하나로 합치고, 빛을 계산할 점을 뽑는다. 가까이 있고 같은 쪽을 보는 꼭짓점은 한 점을 같이 쓴다.
   build() {
     const points = [], seen = new Map(), grids = [], meshes = [], v = new THREE.Vector3();
-    const point = (...p) => points.push(p) - 1;
+    const point = (x, y, z, nx, ny, nz, code) => points.push(x, y, z, nx, ny, nz, code) / 7 - 1;
     for (const [mat, list] of this.parts) {
       const pick = new Uint32Array(list.reduce((n, g) => n + g.attributes.position.count, 0)); let at = 0;
       for (const g of list) {
         const p = g.attributes.position, n = g.attributes.normal, grid = this.grids.find((q) => q.g === g);
         if (grid) {
-          const from = points.length, { nx, ny, inv, w, h } = grid, m = inv.clone().invert(); N.set(0, 0, 1).transformDirection(m);
+          const from = points.length / 7, { nx, ny, inv, w, h } = grid, m = inv.clone().invert(); N.set(0, 0, 1).transformDirection(m);
           for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { v.set((i / (nx - 1) - 0.5) * w, (0.5 - j / (ny - 1)) * h, 0); v.x *= 1 - 0.004 / w; v.y *= 1 - 0.004 / h; v.applyMatrix4(m); point(v.x, v.y, v.z, N.x, N.y, N.z, 1 + (i & 3) + (j & 3) * 4); }
           for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(inv); pick[at++] = from + Math.round((v.x / w + 0.5) * (nx - 1)) + Math.round((0.5 - v.y / h) * (ny - 1)) * nx; }
           grids.push([from, nx, ny]);
         } else for (let i = 0; i < p.count; i++) {
-          const a = [p.getX(i), p.getY(i), p.getZ(i)], b = [n.getX(i), n.getY(i), n.getZ(i)], key = `${a.map((q) => Math.round(q / 0.012))}|${b.map((q) => Math.round(q * 1.4))}`;
-          if (!seen.has(key)) seen.set(key, point(...a, ...b, 0));
-          pick[at++] = seen.get(key);
+          const x = p.getX(i), y = p.getY(i), z = p.getZ(i), nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i);
+          // 같은 12mm 격자와 법선을 가진 점을 묶는다. 좌표당 15비트, 법선은 각 축 -1, 0, 1.
+          const ix = Math.round(x / 0.012), iy = Math.round(y / 0.012), iz = Math.round(z / 0.012);
+          const dir = Math.round(nx * 1.4) * 9 + Math.round(ny * 1.4) * 3 + Math.round(nz * 1.4);
+          const key = Math.max(Math.abs(ix), Math.abs(iy), Math.abs(iz)) < 16384
+            ? ((ix * 32768 + iy) * 32768 + iz) * 27 + dir : `${ix},${iy},${iz}|${dir}`;
+          let index = seen.get(key);
+          if (index === undefined) { index = point(x, y, z, nx, ny, nz, 0); seen.set(key, index); }
+          pick[at++] = index;
         }
       }
       meshes.push({ geo: list.length > 1 ? mergeGeometries(list) : list[0], mat, pick });
     }
-    return { meshes, grids, points: new Float32Array(points.flat()), blocks: new Float32Array(this.blocks.flat()) };
+    return { meshes, grids, points: new Float32Array(points), blocks: new Float32Array(this.blocks.flat()) };
   }
 }
