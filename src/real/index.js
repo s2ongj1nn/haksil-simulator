@@ -49,19 +49,21 @@ export function createReal(renderer, { small, redraw }) {
 
   // ── 창문과 거울에 비친 모습
   let nested = false, frozen = false;
+  // 거울에 비친 창문, 창문에 비친 거울(deep 1)은 한 번 더 그리지 않고 방을 찍어 둔 그림(cube)으로 채운다. 그 그림을 찍는 동안(deep 2)에는 유리 색만 칠한다.
+  const deepen = (deep) => lens.forEach(({ material: { uniforms: u } }) => { u.deep.value = deep; u.around.value = deep === 1 ? cube.texture : null; });
   function glass({ x, y0, y1, z0, z1 }, face, shader) {
     const r = new Reflector(new THREE.PlaneGeometry(z1 - z0, y1 - y0), { textureWidth: 512, textureHeight: 512, multisample: 4, shader, clipBias: 0.001 });
     r.position.set(x, (y0 + y1) / 2, (z0 + z1) / 2); r.rotation.y = (face * Math.PI) / 2;
     const render = r.onBeforeRender;
     r.onBeforeRender = (...a) => {
-      if (nested || frozen) return; // 거울 속 거울은 그리지 않는다
+      if (nested || frozen) return;
       nested = true; const seen = Object.values(room).map((p) => p.group.visible);
       Object.entries(room).forEach(([name, p]) => { p.group.visible = state.decor || !name.endsWith('Decor'); }); // 숨긴 벽도 거울에는 비친다
-      lens.forEach((l) => { if (l !== r) l.visible = false; });
+      deepen(1);
       LAMP_SKIN.uniforms.gain.value = 21; halos.forEach((h) => { h.visible = false; });
       render.apply(r, a);
       LAMP_SKIN.uniforms.gain.value = SEEN; halos.forEach((h) => { h.visible = true; });
-      lens.forEach((l) => { l.visible = true; });
+      deepen(0);
       Object.values(room).forEach((p, i) => { p.group.visible = seen[i]; }); nested = false;
     };
     lens.push(r);
@@ -75,13 +77,13 @@ export function createReal(renderer, { small, redraw }) {
   function reflectRoom() {
     const old = mirrorMap;
     if (!old) { const s = new THREE.Scene(); s.background = new THREE.Color(0.8, 0.8, 0.8); const c = new THREE.CubeCamera(1, 10, cube); c.update(renderer, s); blank = filter.fromCubemap(cube.texture); scene.environment = blank.texture; }
-    show(null); lens.forEach((l) => { l.visible = false; });
+    show(null); deepen(2); nested = true;
     // 찍는 자리를 가리는 높은 가구는 잠깐 숨긴다
     const near = state.items.filter((it) => Math.hypot(it.x - 360, it.z - 155) < Math.hypot(it.w, it.d) / 2 + 20 && solved.get(it.id).y + it.h > 100).map((it) => items.get(it.id).group);
     const off = [...near, ...halos]; off.forEach((g) => { g.visible = false; }); LAMP_SKIN.uniforms.gain.value = 21;
     eye.update(renderer, scene); LAMP_SKIN.uniforms.gain.value = SEEN; off.forEach((g) => { g.visible = true; });
     mirrorMap = filter.fromCubemap(cube.texture, old); scene.environment = mirrorMap.texture;
-    lens.forEach((l) => { l.visible = true; });
+    deepen(0); nested = false;
   }
 
   // ── 배치 반영: 자리는 바로 옮기고, 빛은 뒤에서 다시 계산해 갈아 끼운다
@@ -177,9 +179,12 @@ void main() { float d = length(max(abs(vAt) - ${HALF}, 0.)); gl_FragColor = vec4
 const VERTEX = `uniform mat4 textureMatrix; varying vec4 vUv; varying vec3 vPos;
 void main() { vUv = textureMatrix * vec4(position, 1.); vPos = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
 const reflecting = (name, body) => ({
-  name, uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null } }, vertexShader: VERTEX,
-  fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; varying vec4 vUv; varying vec3 vPos;
-void main() { vec3 seen = clamp(texture2DProj(tDiffuse, vUv).rgb, 0., 25.); ${body}
+  name, uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, deep: { value: 0 }, around: { value: null } }, vertexShader: VERTEX,
+  fragmentShader: `uniform vec3 color; uniform sampler2D tDiffuse; uniform samplerCube around; uniform float deep; varying vec4 vUv; varying vec3 vPos;
+void main() { vec3 seen = vec3(0.);
+  if (deep < .5) seen = texture2DProj(tDiffuse, vUv).rgb;
+  else if (deep < 1.5) { vec3 d = normalize(vPos - cameraPosition) * vec3(-1., 1., 1.) + 1e-5, p = clamp(vPos, vec3(1.), vec3(${ROOM.w}., ${ROOM.h}., ${ROOM.d}.) - 1.), t = max(-p / d, (vec3(${ROOM.w}., ${ROOM.h}., ${ROOM.d}.) - p) / d); seen = textureCube(around, p + d * min(t.x, min(t.y, t.z)) - vec3(360., 140., 155.)).rgb; }
+  seen = clamp(seen, 0., 25.); ${body}
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`,
