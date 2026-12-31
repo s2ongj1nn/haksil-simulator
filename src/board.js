@@ -7,12 +7,14 @@ import config from './firebase-config.js';
 const KEY = 'haksil-board-key';
 const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 저장이 막힌 브라우저 */ } } };
 
+// 카카오톡 같은 앱 안의 브라우저. 여기서 사파리나 크롬으로 옮겨 열 때 배치 목록이 끊기지 않게 주소의 키를 남겨 둔다.
+export const INSIDE_APP = /KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|Line\/|everytime/i.test(navigator.userAgent);
 // 링크의 #k=키 를 기억하고 주소창에서는 지운다.
 function readKey() {
   const m = location.hash.match(/^#k=([\w-]{20,100})$/);
   if (m) {
     store.set(KEY, m[1]);
-    history.replaceState(null, '', location.pathname + location.search);
+    if (!INSIDE_APP) history.replaceState(null, '', location.pathname + location.search);
     return m[1];
   }
   return store.get(KEY);

@@ -121,14 +121,12 @@ const ITEMS = {
     k.box(w, h - 0.014, d - 0.03, 0, 0.012, -0.015, shell, 0.01); k.box(w, h - 0.012, 0.034, 0, 0.012, f, red, 0.013);
     for (const i of [-1, 1]) for (const j of [-1, 1]) k.rod([i * w * 0.4, 0, j * d * 0.36], [i * w * 0.4, 0.014, j * d * 0.36], 0.014, k.m.black());
     const cx = -w * 0.12, cy = h * 0.52, glass = k.m.plain('#08080a', 0.06, { clearcoat: 1, clearcoatRoughness: 0.03 });
-    k.lathe([[1, 0], [0.985, 0.003], [0.9, 0.0055], [0, 0.0065]], 0, 0, 0, glass);
-    const parts = k.parts.get(glass), g = parts.pop(); g.rotateX(Math.PI / 2); g.scale(w * 0.3, h * 0.36, 1); g.translate(cx, cy, d / 2 - 0.0052); parts.push(g);
+    const g = k.lathe([[1, 0], [0.985, 0.003], [0.9, 0.0055], [0, 0.0065]], 0, 0, 0, glass); g.rotateX(Math.PI / 2); g.scale(w * 0.3, h * 0.36, 1); g.translate(cx, cy, d / 2 - 0.0052);
     k.box(0.02, h * 0.62, 0.012, w * 0.235, h * 0.21, d / 2 + 0.018, k.m.chrome(), 0.006);
     for (const y of [h * 0.23, h * 0.78]) k.box(0.016, 0.016, 0.026, w * 0.235, y, d / 2 + 0.006, k.m.chrome(), 0.004);
     k.box(w * 0.13, h * 0.13, 0.002, w * 0.39, h * 0.72, d / 2 - 0.0048, glass, 0.001);
     for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) k.ball(0.0055, w * (0.35 + c * 0.04), h * (0.62 - r * 0.075), d / 2 - 0.005, k.m.paint('#b9a3a8', 0.4), [1, 1, 0.35]);
-    k.lathe([[0.02, 0], [0.019, 0.009], [0.016, 0.012], [0, 0.012]], 0, 0, 0, k.m.satin());
-    const s = k.parts.get(k.m.satin()), dial = s.pop(); dial.rotateX(Math.PI / 2); dial.translate(w * 0.39, h * 0.25, d / 2 - 0.006); s.push(dial);
+    const dial = k.lathe([[0.02, 0], [0.019, 0.009], [0.016, 0.012], [0, 0.012]], 0, 0, 0, k.m.satin()); dial.rotateX(Math.PI / 2); dial.translate(w * 0.39, h * 0.25, d / 2 - 0.006);
   },
   cooler(k, { w, d, h }) {
     const blue = k.m.paint('#365c86', 0.46), white = k.m.paint('#ecece8', 0.4), black = k.m.black(), lid = h * 0.16;

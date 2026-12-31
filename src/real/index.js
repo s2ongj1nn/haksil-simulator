@@ -21,7 +21,7 @@ export function createReal(renderer, { small, redraw }) {
 
   // ── 준비: 무늬를 그리고 방을 만든다. 무늬는 화면을 열자마자 그리기 시작한다.
   let ready = null;
-  const drawn = Promise.all(Object.keys(TEXTURES).map(async (name) => [name, await pool.run({ job: 'texture', name, q: small ? 0.5 : 1 })]));
+  const drawn = Promise.all(Object.keys(TEXTURES).map(async (name) => [name, await pool.run({ job: 'texture', name, q: 1 })]));
   const prepare = () => (ready ??= (async () => {
     const raw = Object.fromEntries(await drawn);
     mats = materials(raw);
@@ -145,9 +145,9 @@ export function createReal(renderer, { small, redraw }) {
     LIFT.value = p && (plan || p.z > ROOM.d || p.z < 0 || p.x < 0 || p.x > ROOM.w || p.y > ROOM.h) ? 0.55 : 0;
     mats.pillar().opacity = mats.pillarTop().opacity = !plan && p && p.z > ROOM.d ? 0.25 : 1;
   }
-  const size = new THREE.Vector2(), sharp = small ? 0.5 : 0.8;
-  function render(camera, plan, light) { // light: 아주 느린 기기에서는 거울과 창문에 비치는 모습을 새로 그리지 않는다
-    frozen = light;
+  const size = new THREE.Vector2(), sharp = small ? 0.6 : 0.8;
+  function render(camera, plan, fresh) { // fresh: 거울과 창문에 비친 모습도 새로 그릴지
+    frozen = !fresh;
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.85;
     if (stale && lit && (!busy || !mirrorMap)) { stale = false; reflectRoom(); }
     if (!scene.environment) reflectRoom();

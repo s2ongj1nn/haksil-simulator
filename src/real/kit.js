@@ -5,7 +5,7 @@ import { ROOM } from '../data.js';
 
 // ── 재질: 조명 대신, 미리 계산해 점마다 담아 둔 빛(bake)과 방을 찍어 둔 반사(envMap)로 칠한다
 const HEAD = `
-varying vec4 vBake; varying vec3 vAt; uniform float lift;
+varying vec4 vBake, vTone; varying vec3 vAt; uniform float lift;
 vec3 inRoom(vec3 p, vec3 d) { // 방 벽까지의 거리를 따져 반사 방향을 맞춘다
   vec3 hi = vec3(${ROOM.w / 100}, ${ROOM.h / 100}, ${ROOM.d / 100}), q = clamp(p, vec3(.01), hi - .01), e = d + vec3(1e-5), t = max(-q / e, (hi - q) / e);
   return normalize(q + d * min(t.x, min(t.y, t.z)) - vec3(3.6, 1.4, 1.55));
@@ -28,9 +28,9 @@ export const LIFT = { value: 0 };
 function patch(s) {
   s.uniforms.lift = LIFT;
   const put = (text, name, code) => text.replace(`#include <${name}>`, code);
-  s.vertexShader = put(put(s.vertexShader, 'common', '#include <common>\nattribute vec4 bake; varying vec4 vBake; varying vec3 vAt;'), 'begin_vertex', '#include <begin_vertex>\nvBake = bake; vAt = (modelMatrix * vec4(position, 1.)).xyz * .01;');
+  s.vertexShader = put(put(s.vertexShader, 'common', '#include <common>\nattribute vec4 bake, tone; varying vec4 vBake, vTone; varying vec3 vAt;'), 'begin_vertex', '#include <begin_vertex>\nvBake = bake; vTone = tone; vAt = (modelMatrix * vec4(position, 1.)).xyz * .01;');
   s.fragmentShader = put(s.fragmentShader, 'lights_physical_pars_fragment', `#include <lights_physical_pars_fragment>${HEAD}`);
-  s.fragmentShader = put(s.fragmentShader, 'roughnessmap_fragment', 'float roughnessFactor = roughness;\n#ifdef USE_MAP\n roughnessFactor *= sampledDiffuseColor.a; diffuseColor.a = opacity;\n#endif');
+  s.fragmentShader = put(s.fragmentShader, 'roughnessmap_fragment', 'float roughnessFactor = roughness * vTone.a; diffuseColor.rgb *= vTone.rgb * vTone.rgb;\n#ifdef USE_MAP\n roughnessFactor *= sampledDiffuseColor.a; diffuseColor.a = opacity;\n#endif');
   s.fragmentShader = put(s.fragmentShader, 'lights_fragment_maps', LIGHT);
 }
 
@@ -55,13 +55,16 @@ export function materials(raw) {
     m.userData = { size, tint: m.color.toArray().map((v, i) => v * tint[i] * k) };
     return m;
   };
+  // 색과 거칠기만 다른 재질은 하나(base)로 그리고, 차이는 점마다 담는다(tone). 그리는 횟수가 크게 준다.
+  const toned = (key, base, color, roughness) => once(`t:${key}:${color}:${roughness}`, () => { const c = new THREE.Color(color), t = base.userData.tint; return { base, tone: [...c.toArray().map((v) => Math.round(Math.sqrt(v) * 255)), Math.round(roughness * 255)], metalness: base.metalness, userData: { size: base.userData.size, tint: t.map((v, i) => v * c.toArray()[i]) } }; });
   const skin = (name, extra = {}) => once(`${name}:${JSON.stringify(extra)}`, () => make({ ...sheet(name), roughness: 1, ...extra }, raw[name].tint, raw[name].size)); // 무늬 재질
-  const paint = (color, roughness = 0.5, extra = {}) => once(`p:${color}:${roughness}:${JSON.stringify(extra)}`, () => make({ ...sheet('orangePeel'), color, roughness: Math.min(1, roughness / 0.9), normalScale: new THREE.Vector2(0.35, 0.35), ...extra }, undefined, raw.orangePeel.size)); // 단색 도장
-  const plain = (color, roughness = 0.5, extra = {}) => once(`f:${color}:${roughness}:${JSON.stringify(extra)}`, () => make({ color, roughness, ...extra }));
+  const paint = (color, roughness = 0.5, extra = {}) => { const key = `p:${JSON.stringify(extra)}`; return toned(key, once(key, () => make({ ...sheet('orangePeel'), roughness: 1, normalScale: new THREE.Vector2(0.35, 0.35), ...extra }, undefined, raw.orangePeel.size)), color, Math.min(1, roughness / 0.9)); }; // 단색 도장
+  const plain = (color, roughness = 0.5, extra = {}) => { const key = `f:${JSON.stringify(extra)}`; return toned(key, once(key, () => make({ color: '#ffffff', roughness: 1, ...extra })), color, roughness); };
+  const dyed = (name, color) => toned(name, skin(name), color, 1);
   return {
     paint, plain,
-    carpet: () => skin('carpet', { color: '#eaf4ff' }), vinyl: () => skin('vinyl'), wall: () => skin('plaster'), pillar: () => skin('plaster', { transparent: true }), pillarTop: () => plain('#000000', 1, { emissive: '#7d8487', transparent: true }), ceiling: (holes) => { const c = skin('ceiling'); c.onBeforeCompile = pierced(holes); return c; }, cork: () => skin('cork'), quilt: () => skin('quilt'),
-    card: (color = '#ffffff') => skin('cardboard', { color }), steel: () => skin('brushed', { metalness: 0.92 }), cloth: (color) => skin('fabric', { color }),
+    carpet: () => skin('carpet', { color: '#eaf4ff' }), vinyl: () => skin('vinyl'), wall: () => skin('plaster'), pillar: () => skin('plaster', { transparent: true }), pillarTop: () => once('pillarTop', () => make({ color: '#000000', emissive: '#7d8487', transparent: true })), ceiling: (holes) => { const c = skin('ceiling'); c.onBeforeCompile = pierced(holes); return c; }, cork: () => skin('cork'), quilt: () => skin('quilt'),
+    card: (color = '#ffffff') => dyed('cardboard', color), steel: () => skin('brushed', { metalness: 0.92 }), cloth: (color) => dyed('fabric', color),
     walnut: () => skin('walnut', { clearcoat: 0.25, clearcoatRoughness: 0.35 }), espresso: () => skin('espresso'), oak: () => skin('oak'),
     honey: () => skin('honey', { clearcoat: 0.3, clearcoatRoughness: 0.4 }), orange: () => skin('orange', { clearcoat: 0.2 }), molding: () => skin('molding'),
     chrome: () => plain('#d9dadb', 0.12, { metalness: 1 }), satin: () => plain('#b9babb', 0.32, { metalness: 1 }),
@@ -119,8 +122,10 @@ export class Kit {
     if (mat.userData.size && !opt?.world) realUV(g, mat.userData.size, opt); else g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
     if (matrix) g.applyMatrix4(matrix);
     if (opt?.world) realUV(g, mat.userData.size, opt); // 방 좌표에 맞춰 까는 무늬(타일)
-    if (!this.parts.has(mat)) this.parts.set(mat, []);
-    this.parts.get(mat).push(g);
+    const tone = new Uint8Array(g.attributes.position.count * 4); if (mat.tone) for (let i = 0; i < tone.length; i++) tone[i] = mat.tone[i & 3]; else tone.fill(255);
+    g.setAttribute('tone', new THREE.BufferAttribute(tone, 4, true));
+    const base = mat.base ?? mat; if (!this.parts.has(base)) this.parts.set(base, []);
+    this.parts.get(base).push(g);
     return g;
   }
   // 빛 계산에서 이 물체를 대신할 상자
