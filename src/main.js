@@ -82,6 +82,45 @@ const find = (id) => state.items.find((i) => i.id === id);
 
 // ───────── 장면
 const canvas = $('#view');
+const viewport = window.visualViewport;
+const pageZoomed = () => viewport?.scale > 1.01;
+if (viewport) {
+  const syncZoom = () => document.body.classList.toggle('page-zoomed', pageZoomed());
+  viewport.addEventListener('resize', syncZoom);
+  window.addEventListener('pageshow', syncZoom);
+  syncZoom();
+}
+
+// iOS에서 같은 자리의 연속 탭이 페이지 확대가 되지 않도록 동적 버튼까지 한 곳에서 처리한다.
+// 캔버스의 가구 더블탭, 입력란의 글자 선택, 스크롤과 두 손가락 조작은 그대로 둔다.
+{
+  let start, last;
+  document.addEventListener('touchstart', (e) => {
+    start = e.touches.length === 1 && !pageZoomed() && !e.target.closest('#view, #stick, input:not([type=checkbox]), textarea')
+      ? e.touches[0] : null;
+    if (!start) last = null;
+  }, { passive: true });
+  const cancel = () => { start = last = null; };
+  document.addEventListener('touchmove', (e) => {
+    if (!start) return;
+    const t = e.touches[0];
+    if (e.touches.length !== 1 || Math.hypot(t.clientX - start.clientX, t.clientY - start.clientY) > 5) cancel();
+  }, { passive: true });
+  document.addEventListener('touchcancel', cancel);
+  document.addEventListener('touchend', (e) => {
+    if (!start || e.touches.length || pageZoomed() || !e.cancelable || e.defaultPrevented) return cancel();
+    const { clientX: x, clientY: y } = start;
+    start = null;
+    const twice = last && e.timeStamp - last.time < 400 && Math.hypot(x - last.x, y - last.y) < 30;
+    last = { x, y, time: e.timeStamp };
+    if (!twice) return;
+    e.preventDefault();
+    // 기본 클릭도 취소되므로 회전·되돌리기 등 연타 가능한 동작은 한 번 전달한다.
+    const control = e.target.closest('button, summary, label.check');
+    if (control && control.id !== 'reset' && control.id !== 'grip') control.click();
+  }, { passive: false });
+}
+
 let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -591,9 +630,14 @@ function settle(to) {
 {
   let pull = null;
   const near = (h, v) => { const s = stops(), order = ['low', 'half', 'high']; if (Math.abs(v) > 0.45) { const next = v > 0 ? order.find((k) => s[k] > h) : order.findLast((k) => s[k] < h); return next ?? (v > 0 ? 'high' : 'low'); } return order.reduce((a, b) => (Math.abs(s[b] - h) < Math.abs(s[a] - h) ? b : a)); };
-  panel.addEventListener('touchstart', (e) => { if (phone.matches && e.touches.length === 1 && $('#head').contains(e.target)) { const t = e.touches[0]; pull = { x: t.clientX, y: t.clientY, from: sheet.shown, on: false, ly: t.clientY, lt: e.timeStamp, v: 0 }; } }, { passive: true });
+  const endPull = () => { if (pull?.on) settle(near(sheet.shown, pull.v)); pull = null; };
+  panel.addEventListener('touchstart', (e) => {
+    if (pageZoomed() || e.touches.length !== 1) return endPull();
+    if (phone.matches && $('#head').contains(e.target)) { const t = e.touches[0]; pull = { x: t.clientX, y: t.clientY, from: sheet.shown, on: false, ly: t.clientY, lt: e.timeStamp, v: 0 }; }
+  }, { passive: true });
   panel.addEventListener('touchmove', (e) => {
     if (!pull) return;
+    if (pageZoomed() || e.touches.length !== 1) return endPull();
     const t = e.touches[0], dy = pull.y - t.clientY, dx = t.clientX - pull.x;
     if (!pull.on) {
       if (Math.hypot(dx, dy) < 6) return;
@@ -604,7 +648,7 @@ function settle(to) {
     pull.v = (pull.ly - t.clientY) / Math.max(1, e.timeStamp - pull.lt); pull.ly = t.clientY; pull.lt = e.timeStamp;
     const s = stops(); lift(Math.max(s.low, Math.min(s.high, pull.from + dy)), false);
   }, { passive: false });
-  for (const type of ['touchend', 'touchcancel']) panel.addEventListener(type, () => { if (pull?.on) settle(near(sheet.shown, pull.v)); pull = null; });
+  for (const type of ['touchend', 'touchcancel']) panel.addEventListener(type, endPull);
   $('#grip').onclick = (e) => { if (!e.detail) settle(sheet.at === 'low' ? 'half' : 'low'); }; // 손으로 누를 때는 움직이지 않고, 키보드로만 여닫는다
   panel.addEventListener('focusin', (e) => { if (phone.matches && e.target.matches('input:not([type=checkbox])')) settle('high'); });
   phone.addEventListener('change', () => settle('low'));

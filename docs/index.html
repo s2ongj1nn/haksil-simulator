@@ -23,6 +23,10 @@ body{font:15px/1.5 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sa
 #labels .dim{color:#3c4855;font-weight:600}
 .bar{position:absolute;top:14px;left:14px;right:14px;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
 .bar>*{pointer-events:auto}
+body:not(.page-zoomed) .bar button{touch-action:none}
+/* 페이지가 확대되면 캔버스와 이동 막대 대신 브라우저가 축소 제스처를 받는다. */
+.page-zoomed #view,.page-zoomed #stick{pointer-events:none}
+.page-zoomed #head{touch-action:manipulation}
 .seg{position:relative;display:flex;background:#cdd3d9;border-radius:9px;padding:2px}
 .seg button{position:relative;border:0;border-radius:7px;background:none;min-height:36px;transition:color .2s}
 #thumb{position:absolute;top:2px;bottom:2px;left:0;border-radius:7px;background:#fff;box-shadow:0 1px 4px rgba(20,30,45,.28);transition:transform .32s cubic-bezier(.3,1.15,.4,1),width .32s cubic-bezier(.3,1.15,.4,1)}
@@ -96,6 +100,8 @@ details>ul:not(#list){padding-left:18px;margin:0;font-size:14px;color:var(--sub)
  #toast{bottom:calc(var(--sheet,96px) + 16px);z-index:2}
  #labels span{font-size:10px;padding:1px 4px}
  .bar{top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;gap:6px}.bar button{padding:6px 9px;font-size:14px}
+}
+@media (max-width:800px),(pointer:coarse){
  input[type=text],input[type=number]{font-size:16px}
 }
 @media (prefers-reduced-motion:reduce){#panel,#stick,.check input,.check input::after{transition:none}}
@@ -170,6 +176,6 @@ details>ul:not(#list){padding-left:18px;margin:0;font-size:14px;color:var(--sub)
   </details>
   </div>
 </aside>
-<script onerror="document.getElementById('loading').textContent='페이지를 불러올 수 없습니다. 네트워크를 확인한 뒤 다시 열어주세요.'" src="app.js?v=35ee2ad6a5"></script>
+<script onerror="document.getElementById('loading').textContent='페이지를 불러올 수 없습니다. 네트워크를 확인한 뒤 다시 열어주세요.'" src="app.js?v=5c7e88f0e2"></script>
 </body>
 </html>
