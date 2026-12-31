@@ -158,7 +158,7 @@ const ITEMS = {
   mattress(k, { w, d, h, fold }) {
     const m = k.m.quilt(), pipe = k.m.cloth('#4a4e5a');
     const layer = (y, t, x = 0, ww = w) => {
-      k.box(ww - 0.006, t - 0.004, d - 0.006, x, y + 0.002, 0, m, Math.min(0.032, t * 0.3));
+      k.box(ww - 0.006, t - 0.004, d - 0.006, x, y + 0.002, 0, m, Math.min(0.032, t * 0.3), { shift: [y * 2, x * 2] });
       for (const yy of [y + t * 0.13, y + t * 0.87]) { // 가장자리 파이핑
         const a = ww / 2 - 0.004, b = d / 2 - 0.004, r = 0.03, p = [];
         for (const [sx, sz, st] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let i = 0; i <= 5; i++) { const an = ((st + i / 5) * Math.PI) / 2; p.push([x + sx * (a - r) + Math.cos(an) * r, yy, sz * (b - r) + Math.sin(an) * r]); }

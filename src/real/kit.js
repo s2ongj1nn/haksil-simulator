@@ -18,7 +18,9 @@ const LIGHT = `
 vec3 lamp = normalize((viewMatrix * vec4(vec3(clamp(vAt.x, 1.0, 6.0), 2.65, 1.53) - vAt, 0.)).xyz);
 float bump = clamp((max(dot(geometryNormal, lamp), 0.) + .35) / (max(dot(normalize(vNormal), lamp), 0.) + .35), .4, 1.6);
 vec4 baked = max(vBake, 0.);
-irradiance += baked.rgb * bump + lift * exp(-3. * baked.g); // lift: 벽을 숨기고 볼 때, 벽에 붙어 캄캄하던 면을 알아볼 만큼 밝힌다
+// 이미 계산한 주변 개방도로 가구 밑과 모서리의 접촉 그림자를 보강한다.
+float contact = 1. - .42 * pow(1. - saturate(baked.a), 2.);
+irradiance += (baked.rgb * bump + lift * exp(-3. * baked.g)) * contact; // lift: 벽을 숨기고 볼 때, 벽에 붙어 캄캄하던 면을 알아볼 만큼 밝힌다
 float open = clamp(pow(saturate(dot(geometryNormal, geometryViewDir)) + baked.a, exp2(-16. * material.roughness - 1.)) - 1. + baked.a, 0., 1.) * .55 + .45; // 구석일수록 반사를 줄인다
 radiance += mirrored(geometryViewDir, geometryNormal, material.roughness) * open;
 #ifdef USE_CLEARCOAT
@@ -68,7 +70,7 @@ export function materials(raw) {
   const plain = (color, roughness = 0.5, extra = {}) => { const key = `f:${JSON.stringify(extra)}`; return toned(key, once(key, () => make({ color: '#ffffff', roughness: 1, ...extra })), color, roughness); };
   const dyed = (name, color) => toned(name, skin(name), color, 1);
   return {
-    paint, plain,
+    paint, plain, postcards: () => skin('postcards'),
     carpet: () => { const c = skin('carpet'); c.map.colorSpace = THREE.NoColorSpace; c.onBeforeCompile = dyeCarpet; return c; }, vinyl: () => skin('vinyl'), wall: () => skin('plaster'), pillar: () => skin('plaster', { transparent: true }), pillarTop: () => once('pillarTop', () => make({ color: '#000000', emissive: '#7d8487', transparent: true })), ceiling: (holes) => { const c = skin('ceiling'); c.onBeforeCompile = pierced(holes); return c; }, cork: () => skin('cork'), quilt: () => skin('quilt'),
     card: (color = '#ffffff') => dyed('cardboard', color), steel: () => skin('brushed', { metalness: 0.92 }), cloth: (color) => dyed('fabric', color),
     walnut: () => skin('walnut', { clearcoat: 0.25, clearcoatRoughness: 0.35 }), espresso: () => skin('espresso'), oak: () => skin('oak'),

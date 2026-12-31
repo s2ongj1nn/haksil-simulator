@@ -292,7 +292,8 @@ function draw() {
       const still = pace.still; pace.still = false; setSharpness(still ? 0 : pace.level);
       renderer.autoClear = true; view3d.render(cam(), mode === 'plan', still || ++pace.frame % [1, 2, 4, 4][pace.level] === 0);
       renderer.autoClear = false; renderer.render(marks, cam());
-      measure(now);
+      // 정지 후 화질을 복원하는 마지막 프레임은 다음 복원을 예약하지 않는다.
+      if (!still) measure(now);
     }
     drawLabels();
   });

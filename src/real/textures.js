@@ -8,8 +8,11 @@ function lattice(px, py, seed) {
   for (let i = 0; i < g.length; i++) g[i] = r();
   return (u, v) => { // u, v: 0~1
     const x = u * px, y = v * py, x0 = Math.floor(x), y0 = Math.floor(y), fx = smooth(x - x0), fy = smooth(y - y0);
-    const at = (i, j) => g[(((j % py) + py) % py) * px + (((i % px) + px) % px)];
-    return (at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx) * (1 - fy) + (at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx) * fy;
+    const left = ((x0 % px) + px) % px, right = left + 1 === px ? 0 : left + 1;
+    const top = ((y0 % py) + py) % py * px, bottom = top + px === g.length ? 0 : top + px;
+    const a = g[top + left] * (1 - fx) + g[top + right] * fx;
+    const b = g[bottom + left] * (1 - fx) + g[bottom + right] * fx;
+    return a * (1 - fy) + b * fy;
   };
 }
 function fbm(px, py, octaves, seed) {
@@ -35,7 +38,7 @@ export function surface(px, py, size, relief, paint) {
   const sx = (relief * px) / size[0] / 2, sy = (relief * py) / size[1] / 2;
   for (let j = 0, k = 0; j < py; j++) for (let i = 0; i < px; i++, k++) {
     const l = H[j * px + ((i + px - 1) % px)], r = H[j * px + ((i + 1) % px)], d = H[((j + py - 1) % py) * px + i], u = H[((j + 1) % py) * px + i];
-    let x = (l - r) * sx, y = (d - u) * sy; const n = 1 / Math.hypot(x, y, 1);
+    let x = (l - r) * sx, y = (d - u) * sy; const n = 1 / Math.sqrt(x * x + y * y + 1);
     normal[k * 4] = (x * n * 0.5 + 0.5) * 255; normal[k * 4 + 1] = (y * n * 0.5 + 0.5) * 255; normal[k * 4 + 2] = (n * 0.5 + 0.5) * 255; normal[k * 4 + 3] = 255;
   }
   return { color, normal, px, py, size, tint: sum.map((v) => v / (px * py)) }; // tint: 평균 색(빛이 튈 때 쓴다)
@@ -69,10 +72,12 @@ export function vinyl(q) {
 }
 // ── 벽과 천장
 export function plaster(q) {
-  const n = 1024 * q, roll = fbm(90, 90, 2, 31), broad = fbm(3, 3, 3, 32);
+  const n = 1024 * q, roll = fbm(90, 90, 2, 31), broad = fbm(3, 3, 3, 32), wear = fbm(18, 36, 3, 33);
   return surface(n, n, [1.6, 1.6], 0.0007, (u, v) => {
-    const b = broad(u, v), t = 0.985 + (b - 0.5) * 0.035;
-    return { c: [234 * t, 238 * t, 235 * t], h: roll(u, v), r: 0.62 + (b - 0.5) * 0.12 };
+    const b = broad(u, v), grain = roll(u, v);
+    const scuff = Math.max(0, wear(u, v) - 0.68) * Math.max(0, b - 0.42);
+    const t = 0.97 + (b - 0.5) * 0.075 + (grain - 0.5) * 0.03 - scuff * 1.05;
+    return { c: [236 * t, 235 * t, 230 * t], h: grain, r: 0.68 + (b - 0.5) * 0.16 };
   });
 }
 // 미네랄 텍스 천장: 30×60cm를 반 장씩 어긋나게, 벌레 먹은 듯한 잔구멍
@@ -103,13 +108,15 @@ export function woodgrain(q, dark, mid, light, { plank = 1, seed = 51, gloss = 0
 }
 // 매트리스 커버: 촘촘한 니트에 물결 누빔
 export function quilt(q) {
-  const n = 1024 * q, w1 = fbm(4, 4, 3, 61), knit = lattice(512, 512, 62), pill = fbm(40, 40, 2, 63);
+  const n = 1024 * q, w1 = fbm(4, 4, 3, 61), knit = lattice(512, 512, 62), pill = fbm(40, 40, 2, 63), folds = fbm(6, 2, 3, 64);
   return surface(n, n, [0.5, 0.5], 0.0032, (u, v) => {
-    const f = v * 5 + 0.22 * Math.sin(u * Math.PI * 2 * 2) + 0.1 * Math.sin(u * Math.PI * 2 * 5 + 1.3), d = Math.abs((f - Math.floor(f)) - 0.5) * 2; // 0 가운데, 1 바늘땀
+    const slack = folds(u, v) - 0.5;
+    const crease = Math.exp(-Math.pow(slack * 17, 2)) * w1(u, v);
+    const f = v * 5 + slack * 0.32 + 0.22 * Math.sin(u * Math.PI * 2 * 2) + 0.1 * Math.sin(u * Math.PI * 2 * 5 + 1.3), d = Math.abs((f - Math.floor(f)) - 0.5) * 2; // 0 가운데, 1 바늘땀
     const puff = Math.sqrt(1 - Math.pow(d, 3)), stitch = d > 0.965 && Math.sin(u * Math.PI * 2 * 90) > -0.4 ? 1 : 0;
     const weave = 0.5 + 0.25 * Math.sin(u * Math.PI * 2 * 230) + 0.25 * Math.sin(v * Math.PI * 2 * 230);
     const k = clamp(0.35 + puff * 0.28 + (knit(u, v) - 0.5) * 0.4 + (w1(u, v) - 0.5) * 0.2), c = lerpHex('#40434d', '#6d717d', k);
-    return { c: c.map((x) => x * (1 - stitch * 0.06)), h: puff * 0.82 + weave * 0.035 + pill(u, v) * 0.03, r: 0.93 };
+    return { c: c.map((x) => x * (1 - stitch * 0.1 - crease * 0.12)), h: slack * 0.7 - crease * 0.36 + puff * 0.82 + weave * 0.035 + pill(u, v) * 0.03, r: 0.93 };
   });
 }
 export function cork(q) {
@@ -130,8 +137,9 @@ export function cardboard(q) {
 export function brushed(q) {
   const w = 512 * q, h = 512 * q, l = lattice(512, 5, 91), m = fbm(3, 3, 3, 92);
   return surface(w, h, [0.5, 0.5], 0.00004, (u, v) => {
-    const k = l(u, v), t = 0.92 + k * 0.1 + (m(u, v) - 0.5) * 0.05;
-    return { c: [112 * t, 108 * t, 103 * t], h: k, r: 0.13 + k * 0.05 + (m(u, v) - 0.5) * 0.06 };
+    const k = l(u, v), haze = m(u, v) - 0.5;
+    const t = 0.96 + k * 0.08 + haze * 0.1;
+    return { c: [120 * t, 117 * t, 115 * t], h: k, r: 0.15 + k * 0.06 + haze * 0.21 };
   });
 }
 // 도장한 철판·플라스틱의 아주 옅은 오렌지 껍질 결 (색은 재질에서 곱한다)
@@ -148,8 +156,29 @@ export function fabric(q) {
 }
 
 const wood = (...a) => (q) => woodgrain(q, ...a), thin = { gloss: 0.5, plank: 0 };
+// 실물 게시판의 사진 대신 산과 하늘을 그린 작은 엽서 네 장을 한 무늬로 묶는다.
+function postcards() {
+  const palettes = [
+    ['#497bad', '#f7c599', '#685a76', '#32394a'],
+    ['#985d78', '#ffd493', '#b75938', '#502938'],
+    ['#75acbd', '#f3edcb', '#3c837b', '#1d4343'],
+    ['#34395d', '#da9895', '#60517a', '#28253d'],
+  ];
+  const ridge = fbm(24, 4, 5, 165);
+  return surface(512, 128, [0.6, 0.15], 0, (u, v) => {
+    const index = Math.floor(u * 4), x = u * 4 - index;
+    const [sky, horizon, far, near] = palettes[index];
+    let c = lerpHex(horizon, sky, clamp((v - 0.4) * 1.65));
+    const sun = index % 2 ? 0.68 : 0.32;
+    if ((x - sun) ** 2 + (v - 0.72) ** 2 < 0.009) c = hex('#fff5da');
+    if (v < 0.28 + ridge(u, 0.25) * 0.44) c = hex(far);
+    if (v < 0.06 + ridge(u, 0.75) * 0.39) c = hex(near);
+    return { c, r: 0.46 };
+  });
+}
+
 export const TEXTURES = {
-  carpet, vinyl, plaster, ceiling, quilt, cork, cardboard, brushed, orangePeel, fabric,
+  postcards, carpet, vinyl, plaster, ceiling, quilt, cork, cardboard, brushed, orangePeel, fabric,
   walnut: wood('#47291b', '#6e4431', '#885a43', { seed: 51 }),
   espresso: wood('#3a3533', '#4d4744', '#5a5450', { ...thin, seed: 57 }),
   oak: (q) => woodgrain(q / 2, '#a97c4c', '#cda371', '#e2c398', { ...thin, seed: 63 }),
