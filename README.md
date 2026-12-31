@@ -62,29 +62,4 @@
 문, 창틀 높이, 천장 높이, 세면대, 벽 게시물, 매트리스 두께, 화면에 '추정'으로 표시된 가구는 영상을 보고 어림한 값입니다.
 세면대는 공사로 원래 자리에 복구한 모습을 가정했습니다.
 
-치수와 기본 배치는 모두 [`src/data.js`](src/data.js)에서 고칩니다.
-
-## 개발
-
-```bash
-npm install
-npm test
-npm run build
-```
-
-`npm run build`가 `docs/app.js`를 만들고 `docs/index.html`의 app.js 주소에 버전을 붙입니다. `docs/index.html`을 브라우저로 열면 바로 확인할 수 있습니다.
-
-| 파일 | 내용 |
-| --- | --- |
-| `src/data.js` | 방 치수, 기본 배치, 추가할 수 있는 가구 목록 |
-| `src/layout.js` | 겹침, 쌓기, 거리, 벽에 붙이기, 접기 계산 |
-| `src/main.js` | 화면, 조작, 저장, 사본 보기 |
-| `src/real/` | 방과 가구의 3D 화면: 재질 무늬(`textures.js`), 재질과 모양 부품(`kit.js`), 가구(`props.js`), 방(`room.js`), 빛 계산(`bake.js`, `worker.js`, `pool.js`), 화면(`index.js`) |
-| `src/board.js` | 배치 목록 |
-| `src/firebase-config.js` | Firebase 웹 앱 설정 (공개되어도 되는 값) |
-| `firestore.rules` | 배치 목록 접근 규칙 |
-| `docs/` | 배포되는 페이지 |
-
-`main`에 푸시하면 GitHub Pages가 `docs/`를 배포합니다. 푸시하기 전에 빌드해야 바뀐 코드가 반영됩니다.
-
 3D 화면은 [three.js](https://threejs.org/)(MIT)로 만들었습니다.
