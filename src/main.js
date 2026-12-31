@@ -29,15 +29,20 @@ const initial = () => ({ items: withIds(CURRENT), carpet: 'navy', molding: '01',
 let state, selected = null, undo = [];
 
 const clamp = (v, lo, hi, def) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : def);
+// 예전 배치의 접이식 매트리스는 반으로 접는 것이었다. 3단으로 바꾸고, 직접 고치지 않은 두께(estH)는 지금 기본값으로 맞춘다.
+function triple(i) {
+  if (i.type !== 'mattress' || !i.fold || i.ply === 3) return i;
+  return { ...i, ply: 3, ...(i.fold === 'closed' ? { w: Math.round((i.w * 20) / 3) / 10 } : {}), ...(i.estH ? { h: i.fold === 'open' ? 15 : 45 } : {}) };
+}
 // 공유 링크와 저장값은 그대로 믿지 않고 아는 항목만 골라 읽는다.
 function sanitize(raw) {
   if (!raw || !Array.isArray(raw.items)) return null;
-  const items = raw.items.slice(0, 80).filter((i) => i && Object.hasOwn(TYPES, i.type)).map((i) => ({
+  const items = raw.items.slice(0, 80).filter((i) => i && Object.hasOwn(TYPES, i.type)).map(triple).map((i) => ({
     type: i.type, name: String(i.name ?? '가구').slice(0, 30),
     w: clamp(i.w, 5, 400, 50), d: clamp(i.d, 5, 400, 50), h: clamp(i.h, 5, 260, 50),
     x: clamp(i.x, 0, ROOM.w, 300), z: clamp(i.z, 0, ROOM.d, 150), rot: clamp(i.rot, 0, 359, 0),
     est: !!i.est, added: !!i.added, ...(Number.isFinite(i.alt) ? { alt: clamp(i.alt, 5, 260, 33) } : {}),
-    ...(['open', 'closed'].includes(i.fold) ? { fold: i.fold, dir: Math.sign(clamp(i.dir, -1, 1, 1)) } : {}), ...(i.estH ? { estH: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(i.color) ? { color: i.color } : {}),
+    ...(['open', 'closed'].includes(i.fold) ? { fold: i.fold, ply: 3, dir: Math.sign(clamp(i.dir, -1, 1, 1)) } : {}), ...(i.estH ? { estH: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(i.color) ? { color: i.color } : {}),
   }));
   return { items: withIds(items), carpet: CARPETS.some(([id]) => id === raw.carpet) ? raw.carpet : 'navy', molding: MOLDINGS.some(([n]) => n === raw.molding) ? raw.molding : '01', decor: raw.decor !== false };
 }
@@ -54,6 +59,8 @@ state = saved || initial();
 
 // 지금 화면의 배치가 어느 배치에서 시작했는지(origin)와, 다른 배치를 보는 동안 보관한 작업(stash). 화면의 배치는 늘 자동 저장된다.
 const canon = (s) => serialize(sanitize(JSON.parse(serialize(s)))); // 비교할 수 있게 같은 모양으로 맞춘 글
+const HALF = { ...initial(), items: CURRENT.map((i) => (i.fold ? { ...i, w: 100, h: 30, x: i.x === 160 ? 155 : 255, z: 251, rot: 0, ply: 2 } : i)) }; // 반으로 접던 때의 기본 배치
+if (canon(state) === serialize(sanitize(HALF))) state = initial(); // 옮긴 것 없이 저장된 예전 기본 배치는 새 기본 배치로 연다
 const NOW = { id: 'now', title: '현재 학실 배치', json: canon(initial()) };
 const FROM = 'haksil-origin', STASH = 'haksil-stash';
 let origin = attempt(() => { const o = JSON.parse(localStorage.getItem(FROM)); return o.id !== 'now' && o.json ? { ...o, json: serialize(sanitize(JSON.parse(o.json))) } : null; }) ?? NOW; // 예전에 저장한 글도 지금 모양으로 맞춘다
@@ -509,7 +516,7 @@ function renderPanel() {
     $('#picked-name').textContent = it.name;
     const bar = [btn('회전', () => rotate(90)), btn('복제', () => { const { id, ...r } = it; addItem({ ...r, x: it.x + 20, z: it.z + 20 }); })];
     if (it.type === 'foldedTable' || it.type === 'lowTable') bar.push(btn(it.type === 'foldedTable' ? '펼치기' : '접어서 세우기', () => commit(() => { Object.assign(it, foldTable(it)); moveTo(it, it.x, it.z, [], false); })));
-    if (it.fold) bar.push(btn(it.fold === 'open' ? '반으로 접기' : '펼치기', () => commit(() => { Object.assign(it, foldMattress(it, state.items)); moveTo(it, it.x, it.z, [], false); })));
+    if (it.fold) bar.push(btn(it.fold === 'open' ? '접기' : '펼치기', () => commit(() => { Object.assign(it, foldMattress(it, state.items)); moveTo(it, it.x, it.z, [], false); })));
     $('#actions').replaceChildren(...bar, btn('삭제', remove, 'danger'));
     // 아래쪽 치수 칸
     const num = (label, key, max) => {

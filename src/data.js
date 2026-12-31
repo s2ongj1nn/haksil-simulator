@@ -47,9 +47,9 @@ export const CURRENT = [
   { type: 'bookshelf', name: '나무 책장', w: 80, d: 40, h: 190, x: 50, z: 251, rot: 90 },
   { type: 'steelShelf', name: '철제 책장', w: 91, d: 48, h: 190, x: 642.5, z: 24, rot: 0 },
   { type: 'lowTable', name: '좌식 테이블', w: 150, d: 75, h: 33, x: 215, z: 75, rot: 0, est: true },
-  // 펼치면 200×110(실측). 영상처럼 반으로 접힌 상태로 시작한다. 두께(한 겹 15)와 접는 방식은 추정.
-  { type: 'mattress', name: '접이식 매트리스 1', w: 100, d: 110, h: 30, x: 155, z: 251, rot: 0, fold: 'closed', estH: true },
-  { type: 'mattress', name: '접이식 매트리스 2', w: 100, d: 110, h: 30, x: 255, z: 251, rot: 0, fold: 'closed', estH: true },
+  // 펼치면 200×110(실측). 영상처럼 3단으로 접힌 상태로 시작한다. 두께는 한 겹 15cm(실측 아님).
+  { type: 'mattress', name: '접이식 매트리스 1', w: 66.7, d: 110, h: 45, x: 160, z: 272, rot: 90, fold: 'closed', ply: 3, estH: true },
+  { type: 'mattress', name: '접이식 매트리스 2', w: 66.7, d: 110, h: 45, x: 270, z: 272, rot: 90, fold: 'closed', ply: 3, estH: true },
   { type: 'microwave', name: '전자레인지', w: 47, d: 36, h: 28, x: 56.5, z: 33, rot: 90, est: true },
   { type: 'cooler', name: '아이스박스', w: 85, d: 43, h: 43, x: 642.5, z: 24, rot: 0, est: true },
   { type: 'bin', name: '수납함', w: 40, d: 55, h: 30, x: 52, z: 90, rot: 180, est: true },

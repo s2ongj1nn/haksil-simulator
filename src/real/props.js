@@ -165,7 +165,9 @@ const ITEMS = {
         p.push(p[0]); k.tube(p, 0.0036, pipe, 120);
       }
     };
-    if (fold === 'closed') { layer(0, h * 0.495); layer(h * 0.505, h * 0.495); } else if (fold) { layer(0, h, -w / 4, w / 2); layer(0, h, w / 4, w / 2); } else layer(0, h);
+    if (fold === 'closed') for (let i = 0; i < 3; i++) layer((h * i) / 3 + 0.002, h / 3 - 0.004); // 3단으로 접힌 모습
+    else if (fold) for (const i of [-1, 0, 1]) layer(0, h, (i * w) / 3, w / 3);
+    else layer(0, h);
   },
   bin(k, { w, d, h }) {
     const m = k.m.paint('#ddd8c6', 0.44), t = 0.004, low = h * 0.48;

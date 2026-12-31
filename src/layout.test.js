@@ -24,8 +24,8 @@ test('올려둔 물건은 받침 위에 있고 함께 움직인다', () => {
   assert.equal(s.get(by(items, '전자').id).y, 126.4);
   assert.equal(s.get(by(items, '아이스').id).y, 190);
   const l = items.map((i) => ({ ...i }));
-  Object.assign(by(l, '접이식 매트리스 2'), { x: 155 });
-  assert.equal(solve(l).get(by(l, '접이식 매트리스 2').id).y, 31.4);
+  Object.assign(by(l, '접이식 매트리스 2'), { x: 160 });
+  assert.equal(solve(l).get(by(l, '접이식 매트리스 2').id).y, 46.4);
   assert.deepEqual(carried(by(items, '냉장고').id, s), [by(items, '전자').id]);
 });
 
@@ -61,7 +61,7 @@ test('벽에 붙고 방 밖으로 나가지 않는다', () => {
 test('간격을 잰다', () => {
   const g = gaps(by(items, '좌식'), items);
   assert.equal(g[2].cm, 37.5);
-  assert.equal(g[3].cm, 83.5);
+  assert.equal(g[3].cm, 126.2);
 });
 
 test('왼쪽 아래 기둥은 창틀 밖으로 35cm 나오고 책장은 기둥에 붙는다', () => {
@@ -70,17 +70,17 @@ test('왼쪽 아래 기둥은 창틀 밖으로 35cm 나오고 책장은 기둥�
   assert.deepEqual([b.x0, b.x1, b.z1].map(Math.round), [30, 70, 291]);
 });
 
-test('접이식 매트리스는 200×110으로 펴지고 다시 접힌다', () => {
-  const m = by(items, '접이식 매트리스 2'), open = { ...m, ...foldMattress(m, items) };
-  assert.deepEqual([open.w, open.d, open.h, open.x], [200, 110, 15, 305]);
-  const back = foldMattress(open, items);
-  assert.deepEqual([back.w, back.h, back.x], [100, 30, 255]);
+test('접이식 매트리스는 3단으로 한 번에 접히고 200×110으로 펴진다', () => {
+  const m = { ...by(items, '접이식 매트리스 2'), rot: 0, x: 300, z: 200 }, l = [m], open = { ...m, ...foldMattress(m, l) };
+  assert.deepEqual([open.w, open.d, open.h, Math.round(open.x)], [200, 110, 15, 367]);
+  const back = foldMattress(open, l);
+  assert.deepEqual([back.w, back.h, Math.round(back.x)], [66.7, 45, 300]);
 });
 
 test('거리선은 실제로 닿는 물체 자리에서 끝난다', () => {
   // 매트리스가 문 옆 기둥(z 289~306)에만 걸리는 경우
   const l = items.map((i) => ({ ...i })), m = by(l, '접이식 매트리스 2');
-  Object.assign(m, { x: 317 });
+  Object.assign(m, { x: 317, z: 251, rot: 0, w: 100 });
   const g = gaps(m, l)[1];
   assert.equal(g.name, '기둥');
   assert.equal(g.cm, 636 - 367);

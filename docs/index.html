@@ -64,7 +64,8 @@ small{color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}#catalog
 .swatches button{width:40px;height:40px;padding:0;border:1px solid rgba(0,0,0,.2)}
 .swatches button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--navy)}
 dl{margin:10px 0 0;font-size:14px}dt{color:var(--sub);font-size:13px}dd{margin:0 0 8px}
-.check{display:flex;gap:8px;align-items:center;min-height:40px;font-size:14px}
+.check{display:flex;justify-content:space-between;align-items:center;min-height:50px;font-size:15px;font-weight:700;cursor:pointer}
+.check input{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:42px;height:25px;margin:0;border-radius:13px;background:#c3cad1;cursor:pointer;transition:background .2s}.check input::after{content:"";position:absolute;left:2px;top:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(20,30,45,.35);transition:transform .2s}.check input:checked{background:var(--navy)}.check input:checked::after{transform:translateX(17px)}
 #board-list,#board-here{list-style:none;margin:0;padding:0}#board-list{max-height:260px;overflow-y:auto;scrollbar-width:none}#board-list::-webkit-scrollbar{display:none}
 #board-list li,#board-here li,#board-form{display:grid;grid-template-columns:minmax(0,1fr) 68px;gap:8px;align-items:center}#board-list li,#board-here li{border-top:1px solid var(--line);padding:3px 0}
 #board-list li>button:first-child,#board-here button{width:100%;border:0;border-radius:6px;text-align:left;padding:7px 9px;font-size:14px}
@@ -75,7 +76,7 @@ dl{margin:10px 0 0;font-size:14px}dt{color:var(--sub);font-size:13px}dd{margin:0
 #board-refresh.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 #board-form{margin-top:10px;align-items:stretch}#board-form button,#board-list .danger{padding:8px 0;font-size:14px}#board-form button:disabled{opacity:.5}
 details>ul:not(#list){padding-left:18px;margin:0;font-size:14px;color:var(--sub)}
-.fold{border-top:1px solid var(--line)}.fold+.check{border-top:1px solid var(--line);padding:8px 0}.fold[open]{padding-bottom:16px}#board+.fold{margin-top:22px}#size{border:0}
+.fold{border-top:1px solid var(--line)}.fold+.check{border-top:1px solid var(--line)}.fold[open]{padding-bottom:16px}#board+.fold{margin-top:22px}#size{border:0}
 .fold summary{display:flex;align-items:center;gap:8px;min-height:50px;cursor:pointer;list-style:none;font-size:15px;font-weight:700}.fold summary::-webkit-details-marker{display:none}
 .fold summary small{font-size:13px;font-weight:400;margin-left:auto}.fold summary::after{content:"";width:8px;height:8px;margin:-4px 4px 0 2px;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}.fold summary:not(:has(small))::after{margin-left:auto}.fold[open]>summary::after{transform:rotate(225deg);margin-top:4px}
 #toast,#nogl{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:10px 16px;font-size:14px;width:max-content;max-width:90%}
@@ -96,7 +97,7 @@ details>ul:not(#list){padding-left:18px;margin:0;font-size:14px;color:var(--sub)
  .bar{top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;gap:6px}.bar button{padding:6px 9px;font-size:14px}
  input[type=text],input[type=number]{font-size:16px}
 }
-@media (prefers-reduced-motion:reduce){#panel,#stick{transition:none}}
+@media (prefers-reduced-motion:reduce){#panel,#stick,.check input,.check input::after{transition:none}}
 </style>
 </head>
 <body class="loading">
@@ -151,7 +152,7 @@ details>ul:not(#list){padding-left:18px;margin:0;font-size:14px;color:var(--sub)
   </details>
   <details class="fold"><summary>가구 추가</summary><div id="catalog"></div></details>
   <details class="fold"><summary>놓인 가구<small id="count"></small></summary><ul id="list"></ul></details>
-  <label class="check"><input type="checkbox" id="decor"> 벽에 걸린 게시판·거울 보기</label>
+  <label class="check">벽 게시판·거울 표시<input type="checkbox" role="switch" id="decor"></label>
   <details class="fold">
     <summary>이용 안내</summary>
     <ul>
@@ -168,6 +169,6 @@ details>ul:not(#list){padding-left:18px;margin:0;font-size:14px;color:var(--sub)
   </details>
   </div>
 </aside>
-<script onerror="document.getElementById('loading').textContent='페이지를 불러올 수 없습니다. 네트워크를 확인한 뒤 다시 열어주세요.'" src="app.js?v=20ba41df38"></script>
+<script onerror="document.getElementById('loading').textContent='페이지를 불러올 수 없습니다. 네트워크를 확인한 뒤 다시 열어주세요.'" src="app.js?v=c8e122a682"></script>
 </body>
 </html>
