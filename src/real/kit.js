@@ -34,6 +34,12 @@ function patch(s) {
   s.fragmentShader = put(s.fragmentShader, 'lights_fragment_maps', LIGHT);
 }
 
+// 카펫: 무늬에는 실의 밝기만 있고, 색은 고른 카펫의 어두운 색과 밝은 색 사이로 입힌다
+export const YARN = { dark: { value: new THREE.Vector3() }, light: { value: new THREE.Vector3() } };
+function dyeCarpet(s) {
+  patch(s); s.uniforms.yarnDark = YARN.dark; s.uniforms.yarnLight = YARN.light;
+  s.fragmentShader = `uniform vec3 yarnDark, yarnLight;\n${s.fragmentShader}`.replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = texture2D(map, vMapUv); diffuseColor.rgb = pow(mix(yarnDark, yarnLight, sampledDiffuseColor.r) * sampledDiffuseColor.g, vec3(2.2));');
+}
 // 천장판: 조명과 송풍구 자리는 뚫어 둔다
 const pierced = (holes) => { const cut = holes.map(([x, z, a, b]) => `(abs(vAt.x - ${x.toFixed(4)}) < ${a.toFixed(4)} && abs(vAt.z - ${z.toFixed(4)}) < ${b.toFixed(4)})`).join(' || '); return (s) => { patch(s); s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `if (${cut}) discard;\n#include <map_fragment>`); }; };
 
@@ -63,7 +69,7 @@ export function materials(raw) {
   const dyed = (name, color) => toned(name, skin(name), color, 1);
   return {
     paint, plain,
-    carpet: () => skin('carpet', { color: '#eaf4ff' }), vinyl: () => skin('vinyl'), wall: () => skin('plaster'), pillar: () => skin('plaster', { transparent: true }), pillarTop: () => once('pillarTop', () => make({ color: '#000000', emissive: '#7d8487', transparent: true })), ceiling: (holes) => { const c = skin('ceiling'); c.onBeforeCompile = pierced(holes); return c; }, cork: () => skin('cork'), quilt: () => skin('quilt'),
+    carpet: () => { const c = skin('carpet'); c.map.colorSpace = THREE.NoColorSpace; c.onBeforeCompile = dyeCarpet; return c; }, vinyl: () => skin('vinyl'), wall: () => skin('plaster'), pillar: () => skin('plaster', { transparent: true }), pillarTop: () => once('pillarTop', () => make({ color: '#000000', emissive: '#7d8487', transparent: true })), ceiling: (holes) => { const c = skin('ceiling'); c.onBeforeCompile = pierced(holes); return c; }, cork: () => skin('cork'), quilt: () => skin('quilt'),
     card: (color = '#ffffff') => dyed('cardboard', color), steel: () => skin('brushed', { metalness: 0.92 }), cloth: (color) => dyed('fabric', color),
     walnut: () => skin('walnut', { clearcoat: 0.25, clearcoatRoughness: 0.35 }), espresso: () => skin('espresso'), oak: () => skin('oak'),
     honey: () => skin('honey', { clearcoat: 0.3, clearcoatRoughness: 0.4 }), orange: () => skin('orange', { clearcoat: 0.2 }), molding: () => skin('molding'),

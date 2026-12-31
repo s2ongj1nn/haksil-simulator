@@ -54,8 +54,7 @@ export function carpet(q) {
     const f = fiber(u, v), h = Math.pow(across, 0.7) * (0.68 + 0.2 * loops) + f * 0.12;
     const gap = clamp(1 - seam / 0.9);
     const k = clamp(0.24 + h * 0.5 + (f - 0.5) * 0.5 + (soft(u, v) - 0.5) * 0.22 + tone[tile]);
-    const c = lerpHex('#1a2430', '#5d6e82', k);
-    return { c: c.map((x) => x * (1 - gap * 0.55)), h: h * (1 - gap * 0.8), r: 0.96 };
+    return { c: [k * 255, (1 - gap * 0.55) * 255, 0], h: h * (1 - gap * 0.8), r: 0.96 }; // 색은 재질에서 입힌다: 실의 밝기, 이음선 어둡기
   });
 }
 // 현관 비닐 타일: 베이지 바탕에 잔 알갱이와 옅은 마블, 45cm

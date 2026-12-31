@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { ROOM, MAT, DOOR, PILLARS, SINK, TILE, MOLDINGS, TYPES, CURRENT, CATALOG } from './data.js';
+import { ROOM, MAT, DOOR, PILLARS, SINK, TILE, MOLDINGS, CARPETS, TYPES, CURRENT, CATALOG } from './data.js';
 import { footprint, bounds, solve, carried, problems, gaps, place, foldTable, foldMattress, landing, DOOR_SWING } from './layout.js';
 import { createReal } from './real/index.js';
 import { initBoard, INSIDE_APP } from './board.js';
@@ -25,7 +25,7 @@ const KEY = 'haksil-layout-v2', OLD_KEY = 'haksil-layout-v1';
 // ───────── 상태
 let nextId = 1;
 const withIds = (list) => list.map((i) => ({ ...i, id: nextId++ }));
-const initial = () => ({ items: withIds(CURRENT), molding: '01', decor: true });
+const initial = () => ({ items: withIds(CURRENT), carpet: 'navy', molding: '01', decor: true });
 let state, selected = null, undo = [];
 
 const clamp = (v, lo, hi, def) => (Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : def);
@@ -39,7 +39,7 @@ function sanitize(raw) {
     est: !!i.est, added: !!i.added, ...(Number.isFinite(i.alt) ? { alt: clamp(i.alt, 5, 260, 33) } : {}),
     ...(['open', 'closed'].includes(i.fold) ? { fold: i.fold, dir: Math.sign(clamp(i.dir, -1, 1, 1)) } : {}), ...(i.estH ? { estH: true } : {}), ...(/^#[0-9a-f]{6}$/i.test(i.color) ? { color: i.color } : {}),
   }));
-  return { items: withIds(items), molding: MOLDINGS.some(([n]) => n === raw.molding) ? raw.molding : '01', decor: raw.decor !== false };
+  return { items: withIds(items), carpet: CARPETS.some(([id]) => id === raw.carpet) ? raw.carpet : 'navy', molding: MOLDINGS.some(([n]) => n === raw.molding) ? raw.molding : '01', decor: raw.decor !== false };
 }
 const serialize = (s) => JSON.stringify({ ...s, items: s.items.map(({ id, ...i }) => i) });
 // 예전 '링크 복사'로 만든 #p= 링크도 계속 열리게 한다.
@@ -56,7 +56,7 @@ state = saved || initial();
 const canon = (s) => serialize(sanitize(JSON.parse(serialize(s)))); // 비교할 수 있게 같은 모양으로 맞춘 글
 const NOW = { id: 'now', title: '현재 학실 배치', json: canon(initial()) };
 const FROM = 'haksil-origin', STASH = 'haksil-stash';
-let origin = attempt(() => { const o = JSON.parse(localStorage.getItem(FROM)); return o.id !== 'now' && o.json ? o : null; }) ?? NOW;
+let origin = attempt(() => { const o = JSON.parse(localStorage.getItem(FROM)); return o.id !== 'now' && o.json ? { ...o, json: serialize(sanitize(JSON.parse(o.json))) } : null; }) ?? NOW; // 예전에 저장한 글도 지금 모양으로 맞춘다
 let stash = attempt(() => { const { s, o } = JSON.parse(localStorage.getItem(STASH)); const next = sanitize(s); return next && { s: next, o }; });
 const edited = () => canon(state) !== origin.json;
 const pack = () => JSON.stringify({ s: state, o: origin });
@@ -439,7 +439,7 @@ canvas.addEventListener('pointermove', (e) => {
 });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { fingers.delete(e.pointerId); pinch = null; });
 { // 이동 막대: 누른 채 밀면 그쪽으로 움직인다
-  const pad = $('#stick'), knob = pad.firstElementChild, R = 34;
+  const pad = $('#stick'), knob = pad.firstElementChild, R = 25;
   const push = (e) => { const b = pad.getBoundingClientRect(); let x = (e.clientX - b.left - b.width / 2) / R, y = (e.clientY - b.top - b.height / 2) / R; const l = Math.max(1, Math.hypot(x, y)); x /= l; y /= l; stick.x = Math.abs(x) < 0.12 ? 0 : x; stick.y = Math.abs(y) < 0.12 ? 0 : y; knob.style.transform = `translate(${x * R}px,${y * R}px)`; go(); };
   const drop = () => { stick.x = stick.y = 0; knob.style.transform = ''; };
   pad.addEventListener('pointerdown', (e) => { e.preventDefault(); pad.setPointerCapture(e.pointerId); push(e); });
@@ -456,7 +456,7 @@ function moveTo(it, x, z, withIds2, snap) {
 
 // ───────── 편집
 function commit(fn) { remember(pack()); fn(); sync(); save(); renderPanel(); }
-function select(id) { if (selected === id) return; selected = id; sync(); renderPanel(); }
+function select(id) { if (selected === id) return; selected = id; $('#size').open = false; sync(); renderPanel(); }
 function nudge(dx, dz) { const it = find(selected); if (it) commit(() => moveTo(it, it.x + dx, it.z + dz, carried(it.id, solved), false)); }
 function rotate(deg) {
   const it = find(selected); if (!it) return;
@@ -540,6 +540,12 @@ function renderPanel() {
     b.style.background = c; b.setAttribute('aria-pressed', n === state.molding); return b;
   }));
   $('#moldname').textContent = `${state.molding}번`;
+  $('#carpets').replaceChildren(...CARPETS.map(([id, name, dark, light]) => {
+    const b = el('button', { type: 'button', title: name, ariaLabel: `카펫 ${name}`, onclick: () => commit(() => { state.carpet = id; }) });
+    b.style.background = `rgb(${dark.map((v, i) => Math.round(v * 0.2 + light[i] * 0.8))})`; b.setAttribute('aria-pressed', id === state.carpet); return b;
+  }));
+  $('#carpetname').textContent = CARPETS.find(([id]) => id === state.carpet)[1];
+  $('#count').textContent = `${state.items.length}개`;
   $('#decor').checked = state.decor;
   board?.mark();
   refreshPanel();
@@ -552,7 +558,7 @@ function refreshPanel() {
   $('#status').textContent = n ? `배치 확인 필요 ${n}개` : edited() ? '작업 중인 배치' : origin.title;
   $('#status').className = n ? 'bad' : '';
 }
-// ───────── 휴대폰의 아래 시트: 손잡이나 칸을 끌어 올리고 내린다
+// ───────── 휴대폰의 아래 시트: 손잡이 쪽을 끌어 올리고 내린다. 그 아래 칸은 시트 높이와 상관없이 안에서 스크롤된다
 const sheet = { shown: 0, base: 0, moving: false, at: 'low', go: (to) => { if (phone.matches) settle(to); } };
 const panel = $('#panel'), stops = () => ({ low: $('#head').offsetHeight, half: Math.round(innerHeight * 0.52), high: Math.round(innerHeight * 0.92) });
 function lift(px, smooth) { // px: 화면에 보이는 시트 높이
@@ -561,20 +567,19 @@ function lift(px, smooth) { // px: 화면에 보이는 시트 높이
   aimView(); if (mode === '3d' && !steered) { fitRoom(); orbit.update(); } draw();
 }
 function settle(to) {
-  sheet.at = to; panel.dataset.at = to; $('#grip').setAttribute('aria-expanded', to !== 'low'); if (to !== 'high') $('#body').scrollTop = 0;
+  sheet.at = to; panel.dataset.at = to; $('#grip').setAttribute('aria-expanded', to !== 'low');
   if (phone.matches) { sheet.base = 124; lift(stops()[to], true); } else { sheet.shown = sheet.base = 0; document.body.style.removeProperty('--sheet'); aimView(); draw(); }
 }
 {
   let pull = null;
   const near = (h, v) => { const s = stops(), order = ['low', 'half', 'high']; if (Math.abs(v) > 0.45) { const next = v > 0 ? order.find((k) => s[k] > h) : order.findLast((k) => s[k] < h); return next ?? (v > 0 ? 'high' : 'low'); } return order.reduce((a, b) => (Math.abs(s[b] - h) < Math.abs(s[a] - h) ? b : a)); };
-  panel.addEventListener('touchstart', (e) => { if (phone.matches && e.touches.length === 1 && !e.target.closest('input')) { const t = e.touches[0]; pull = { x: t.clientX, y: t.clientY, from: sheet.shown, on: false, body: $('#body').contains(e.target), ly: t.clientY, lt: e.timeStamp, v: 0 }; } }, { passive: true });
+  panel.addEventListener('touchstart', (e) => { if (phone.matches && e.touches.length === 1 && $('#head').contains(e.target)) { const t = e.touches[0]; pull = { x: t.clientX, y: t.clientY, from: sheet.shown, on: false, ly: t.clientY, lt: e.timeStamp, v: 0 }; } }, { passive: true });
   panel.addEventListener('touchmove', (e) => {
     if (!pull) return;
     const t = e.touches[0], dy = pull.y - t.clientY, dx = t.clientX - pull.x;
     if (!pull.on) {
       if (Math.hypot(dx, dy) < 6) return;
-      // 다 올라간 상태에서는 칸 안을 스크롤하고, 맨 위에서 아래로 당길 때만 시트를 내린다
-      if (Math.abs(dx) > Math.abs(dy) || (pull.body && sheet.at === 'high' && (dy > 0 || $('#body').scrollTop > 0))) { pull = null; return; }
+      if (Math.abs(dx) > Math.abs(dy)) { pull = null; return; }
       pull.on = true;
     }
     e.preventDefault();
@@ -582,12 +587,13 @@ function settle(to) {
     const s = stops(); lift(Math.max(s.low, Math.min(s.high, pull.from + dy)), false);
   }, { passive: false });
   for (const type of ['touchend', 'touchcancel']) panel.addEventListener(type, () => { if (pull?.on) settle(near(sheet.shown, pull.v)); pull = null; });
-  $('#grip').onclick = () => settle(sheet.at === 'low' ? 'half' : 'low');
+  $('#grip').onclick = (e) => { if (!e.detail) settle(sheet.at === 'low' ? 'half' : 'low'); }; // 손으로 누를 때는 움직이지 않고, 키보드로만 여닫는다
   panel.addEventListener('focusin', (e) => { if (phone.matches && e.target.matches('input:not([type=checkbox])')) settle('high'); });
   phone.addEventListener('change', () => settle('low'));
   new ResizeObserver(() => { if (!phone.matches || sheet.at !== 'low' || sheet.moving) return; sheet.shown = stops().low; document.body.style.setProperty('--sheet', `${sheet.shown}px`); }).observe($('#head'));
 }
 $('#picked-close').onclick = () => select(null);
+panel.addEventListener('click', (e) => { if (e.detail) e.target.closest('button')?.blur(); }); // 마우스로 누른 단추에는 키보드용 초점 테두리를 남기지 않는다
 let toastTimer;
 function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, ms); }
 
@@ -595,7 +601,10 @@ $('#catalog').append(...CATALOG.map(([type, name, w, d, h]) => el('button', {
   type: 'button', onclick: () => addItem({ type, name, w, d, h, added: true }) }, name, el('small', { textContent: `${w}×${d}` }))));
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 $('#undo').onclick = doUndo;
-$('#reset').onclick = () => { remember(pack()); unpack({ s: initial(), o: NOW }); selected = null; sync(); save(); renderPanel(); toast('현재 학실 배치를 불러왔습니다. 되돌리기로 취소할 수 있습니다'); };
+$('#reset').onclick = () => {
+  if (board) return showNow(); // 옮기던 배치는 목록의 '작업 중인 배치'로 보관된다
+  remember(pack()); unpack({ s: initial(), o: NOW }); shown(); toast('현재 학실 배치를 불러왔습니다. 되돌리기로 취소할 수 있습니다');
+};
 
 // ───────── 배치 목록에서 번갈아 보기. 올리지 않은 변경은 보관해 두고, 목록의 '작업 중인 배치'로 돌아온다.
 let board; // 목록 기능이 꺼져 있거나 전용 링크가 없으면 비어 있다
@@ -632,7 +641,6 @@ new ResizeObserver(resize).observe(canvas);
 sync(); renderPanel(); settle('low'); setMode('3d');
 if (old) toast('학실 구조가 변경되어 새 기본 배치로 시작합니다. 되돌리기로 이전 배치를 볼 수 있습니다');
 board = initBoard({ $, el, toast, view, showNow, resume, uploaded, current: () => ({ id: origin.id, title: origin.title, edited: edited(), stash }), serialize: () => serialize(state) });
-$('#reset').hidden = !!board; // 목록의 '현재 학실 배치'와 같은 일을 하므로 목록이 있으면 숨긴다
 if (shared) view(shared, 'shared', '공유받은 배치');
 renderPanel();
 document.body.classList.remove('loading'); slide();

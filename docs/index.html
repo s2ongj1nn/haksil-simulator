@@ -60,33 +60,36 @@ small{color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}#catalog
 #list button{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:0;padding:8px 6px;font-size:14px;text-align:left}
 #list button>span:first-child{flex:1}
 #list button[aria-pressed=true]{background:#e6edf5}#list .bad>span:first-child{color:var(--red);font-weight:600}
-#moldings{display:flex;flex-wrap:wrap;gap:12px 8px;margin:12px 4px 18px}
-#moldings button{width:40px;height:40px;padding:0;border:1px solid rgba(0,0,0,.2)}
-#moldings button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--navy)}
+.swatches{display:flex;flex-wrap:wrap;gap:12px 8px;margin:12px 4px 18px}
+.swatches button{width:40px;height:40px;padding:0;border:1px solid rgba(0,0,0,.2)}
+.swatches button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--navy)}
 dl{margin:10px 0 0;font-size:14px}dt{color:var(--sub);font-size:13px}dd{margin:0 0 8px}
 .check{display:flex;gap:8px;align-items:center;min-height:40px;font-size:14px}
-#board-list,#board-here{list-style:none;margin:0;padding:0;max-height:260px;overflow-y:auto}
-#board-list li,#board-here li{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line)}
-#board-list li>button:first-child,#board-here button{flex:1;min-width:0;width:100%;border:0;border-radius:0;text-align:left;padding:8px 6px;font-size:14px}
+#board-list,#board-here{list-style:none;margin:0;padding:0}#board-list{max-height:260px;overflow-y:auto;scrollbar-width:none}#board-list::-webkit-scrollbar{display:none}
+#board-list li,#board-here li,#board-form{display:grid;grid-template-columns:minmax(0,1fr) 68px;gap:8px;align-items:center}#board-list li,#board-here li{border-top:1px solid var(--line);padding:3px 0}
+#board-list li>button:first-child,#board-here button{width:100%;border:0;border-radius:6px;text-align:left;padding:7px 9px;font-size:14px}
 #board small{display:block}#board-list span{overflow-wrap:anywhere}
 #board button[aria-pressed=true]{background:#e6edf5}#board-list button:focus-visible,#board-here button:focus-visible,#list button:focus-visible{outline-offset:-3px}
 #board [aria-pressed=true] span{font-weight:600}
 #board-open{position:relative}#board-refresh{position:absolute;right:-8px;top:-42px;width:40px;height:40px;padding:0;display:grid;place-items:center;border:0;background:none;color:var(--navy)}#board-refresh:hover{background:var(--soft)}
 #board-refresh.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
-#board-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}#board-form button{font-size:14px}#board-form button:disabled{opacity:.5}
-details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;min-height:32px}details ul{padding-left:18px;margin:4px 0}
+#board-form{margin-top:10px;align-items:stretch}#board-form button,#board-list .danger{padding:8px 0;font-size:14px}#board-form button:disabled{opacity:.5}
+details>ul:not(#list){padding-left:18px;margin:0;font-size:14px;color:var(--sub)}
+.fold{border-top:1px solid var(--line)}.fold+.check{border-top:1px solid var(--line);padding:8px 0}.fold[open]{padding-bottom:16px}#board+.fold{margin-top:22px}#size{border:0}
+.fold summary{display:flex;align-items:center;gap:8px;min-height:50px;cursor:pointer;list-style:none;font-size:15px;font-weight:700}.fold summary::-webkit-details-marker{display:none}
+.fold summary small{font-size:13px;font-weight:400;margin-left:auto}.fold summary::after{content:"";width:8px;height:8px;margin:-4px 4px 0 2px;border:solid var(--sub);border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .2s}.fold summary:not(:has(small))::after{margin-left:auto}.fold[open]>summary::after{transform:rotate(225deg);margin-top:4px}
 #toast,#nogl{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:10px 16px;font-size:14px;width:max-content;max-width:90%}
-@media (pointer:coarse){.keys{display:none}#stick:not([hidden]){position:absolute;left:14px;bottom:calc(var(--sheet,0px) + 14px);width:92px;height:92px;border-radius:50%;background:rgba(255,255,255,.55);border:1px solid rgba(29,39,51,.16);display:grid;place-items:center;touch-action:none;transition:bottom .28s cubic-bezier(.3,1,.4,1)}#stick i{width:42px;height:42px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(20,30,45,.35);pointer-events:none}.loading #stick,body:has(#loading:not([hidden])) #stick,body:has(#panel[data-at=high]) #stick{visibility:hidden}}
+@media (pointer:coarse){.keys{display:none}#stick:not([hidden]){position:absolute;left:14px;bottom:calc(var(--sheet,0px) + 14px);width:70px;height:70px;border-radius:50%;background:rgba(255,255,255,.4);border:1px solid rgba(29,39,51,.16);display:grid;place-items:center;touch-action:none;transition:bottom .28s cubic-bezier(.3,1,.4,1)}#stick i{width:30px;height:30px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(20,30,45,.35);pointer-events:none}.loading #stick,body:has(#loading:not([hidden])) #stick,body:has(#panel[data-at=high]) #stick{visibility:hidden}}
 @media (max-width:800px){
  body{display:block;overflow:hidden;overscroll-behavior:none}
  #stage{position:fixed;inset:0}
  #panel{position:fixed;left:0;right:0;bottom:0;height:92dvh;z-index:3;border:0;border-radius:20px 20px 0 0;background:#fff;box-shadow:0 -2px 16px rgba(20,30,45,.18);transform:translateY(calc(100% - var(--sheet,96px)));transition:transform .28s cubic-bezier(.3,1,.4,1)}
- #panel.moving{transition:none}#panel:not([data-at=high]) #body{overflow:hidden}
- #head{padding:0 16px calc(12px + env(safe-area-inset-bottom));touch-action:none}#panel:not([data-at=low]) #head{padding-bottom:12px}
+ #panel.moving{transition:none}
+ #head{padding:0 16px calc(12px + env(safe-area-inset-bottom));touch-action:pan-x}#panel:not([data-at=low]) #head{padding-bottom:12px}
  #grip{display:block;width:100%;min-height:26px;height:26px;padding:0;border:0;background:none;position:relative}#grip::after{content:"";position:absolute;left:50%;top:10px;width:40px;height:5px;margin-left:-20px;border-radius:3px;background:#a9b2bc}
  h1{font-size:17px}#idle{display:flex;align-items:baseline;justify-content:space-between;gap:10px}#status{margin:0;font-size:13px}
  #actions{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:8px -16px 0;padding:0 16px}#actions button{border-radius:20px;min-height:42px;padding:8px 16px;white-space:nowrap}
- #body{padding:0 16px calc(32px + env(safe-area-inset-bottom))}
+ #body{padding:0 16px calc(32px + env(safe-area-inset-bottom) + 92dvh - var(--sheet,96px));overscroll-behavior:contain}
  #loading{padding-bottom:20dvh}
  #toast{bottom:calc(var(--sheet,96px) + 16px);z-index:2}
  #labels span{font-size:10px;padding:1px 4px}
@@ -124,7 +127,7 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
   </div>
   <div id="body">
   <dl id="hint" aria-label="조작 방법"></dl>
-  <section id="size" hidden><h2>가구 치수 <small>cm</small></h2><div id="size-body"></div></section>
+  <details id="size" class="fold" hidden><summary>가구 치수<small>cm</small></summary><div id="size-body"></div></details>
   <section id="board" hidden>
     <h2>배치 목록</h2>
     <div id="board-open">
@@ -138,20 +141,19 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
       </form>
     </div>
   </section>
-  <h2>가구 추가</h2>
-  <div id="catalog"></div>
-  <h2>놓인 가구</h2>
-  <ul id="list"></ul>
-  <h2>바닥</h2>
-  <div>몰딩 색상 <strong id="moldname"></strong></div>
-  <div id="moldings"></div>
-  <dl>
-    <dt>네이비 타일카페트 50×50cm</dt><dd id="tiles"></dd>
-    <dt>PVC 몰딩 1.4×2.9×120cm</dt><dd id="pieces"></dd>
-  </dl>
+  <details class="fold"><summary>카펫 타일 색상<small id="carpetname"></small></summary>
+    <div id="carpets" class="swatches"></div>
+    <dl><dt>타일 카펫 50×50cm</dt><dd id="tiles"></dd></dl>
+  </details>
+  <details class="fold"><summary>몰딩 색상<small id="moldname"></small></summary>
+    <div id="moldings" class="swatches"></div>
+    <dl><dt>PVC 몰딩 1.4×2.9×120cm</dt><dd id="pieces"></dd></dl>
+  </details>
+  <details class="fold"><summary>가구 추가</summary><div id="catalog"></div></details>
+  <details class="fold"><summary>놓인 가구<small id="count"></small></summary><ul id="list"></ul></details>
   <label class="check"><input type="checkbox" id="decor"> 벽에 걸린 게시판·거울 보기</label>
-  <details>
-    <summary>치수와 이용 안내</summary>
+  <details class="fold">
+    <summary>이용 안내</summary>
     <ul>
       <li>단위는 cm입니다. 노란 숫자는 해당 방향의 벽, 기둥, 가구까지의 거리입니다.</li>
       <li>‘실측’은 직접 측정한 값, ‘추정’은 영상 기준 값입니다. 문, 창틀, 천장 높이, 벽 게시물, 세면대, 매트리스 두께는 추정값입니다.</li>
@@ -161,11 +163,11 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
       <li class="keys">단축키: 방향키 1cm 이동(Shift 10cm), R 회전, Delete 삭제, Ctrl/⌘+Z 되돌리기. Alt를 누른 채 드래그하면 벽에 붙지 않습니다.</li>
       <li>변경 사항은 이 기기에 자동 저장됩니다.</li>
       <li id="board-help" hidden>목록에는 배치 이름과 날짜만 공개됩니다. 올린 배치는 수정할 수 없으며, 삭제는 올린 기기에서만 가능합니다.</li>
-      <li>몰딩 색상은 실물과 다를 수 있습니다.</li>
+      <li>카펫과 몰딩 색상은 실물과 다를 수 있습니다.</li>
     </ul>
   </details>
   </div>
 </aside>
-<script onerror="document.getElementById('loading').textContent='페이지를 불러올 수 없습니다. 네트워크를 확인한 뒤 다시 열어주세요.'" src="app.js?v=c561ce185e"></script>
+<script onerror="document.getElementById('loading').textContent='페이지를 불러올 수 없습니다. 네트워크를 확인한 뒤 다시 열어주세요.'" src="app.js?v=71f1b6e6b9"></script>
 </body>
 </html>

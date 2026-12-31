@@ -1,8 +1,8 @@
 // 3D 화면: 방의 빛을 배치가 바뀔 때마다 한 번 계산해 두고(bake.js), 화면은 게임처럼 바로 그린다.
 import * as THREE from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
-import { ROOM, MOLDINGS } from '../data.js';
-import { materials, LIFT } from './kit.js';
+import { ROOM, MOLDINGS, CARPETS } from '../data.js';
+import { materials, LIFT, YARN } from './kit.js';
 import { buildProp } from './props.js';
 import { buildRoom, GLASS, MIRROR, PANEL } from './room.js';
 import { TEXTURES } from './textures.js';
@@ -16,7 +16,7 @@ export function createReal(renderer, { small, redraw }) {
   const pool = makePool(Math.max(2, Math.min(small ? 4 : 8, (navigator.hardwareConcurrency || 4) - 1)));
   const scene = new THREE.Scene(), root = new THREE.Group(); // 모양은 m, 화면은 cm
   scene.background = new THREE.Color('#dfe3e6'); root.scale.setScalar(100); scene.add(root);
-  let mats, room, tints, blank, state = null, solved = null, busy = false, dirty = false, lit = false;
+  let mats, room, tints, blank, plains, state = null, solved = null, busy = false, dirty = false, lit = false;
   const props = new Map(), items = new Map(), sent = new Set(), lens = [], halos = [];
 
   // ── 준비: 무늬를 그리고 방을 만든다. 무늬는 화면을 열자마자 그리기 시작한다.
@@ -25,7 +25,7 @@ export function createReal(renderer, { small, redraw }) {
   const prepare = () => (ready ??= (async () => {
     const raw = Object.fromEntries(await drawn);
     mats = materials(raw);
-    tints = roomTints({ carpet: raw.carpet.tint, vinyl: raw.vinyl.tint, ceiling: raw.ceiling.tint, wall: raw.plaster.tint });
+    plains = { vinyl: raw.vinyl.tint, ceiling: raw.ceiling.tint, wall: raw.plaster.tint };
     room = Object.fromEntries(Object.entries(buildRoom(mats)).map(([name, shape]) => [name, place(`room:${name}`, shape)]));
     for (const x of PANEL.xs) {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w, PANEL.d), LAMP_SKIN), h = new THREE.Mesh(new THREE.PlaneGeometry(PANEL.w + 1.6, PANEL.d + 1.6), HALO); p.rotation.x = h.rotation.x = Math.PI / 2;
@@ -88,6 +88,9 @@ export function createReal(renderer, { small, redraw }) {
   function update(nextState, nextSolved) {
     state = nextState; solved = nextSolved;
     if (!mats) return;
+    const [, , dark, light] = CARPETS.find(([id]) => id === state.carpet); // 카펫 색은 벽에 튀는 빛에도 반영한다
+    YARN.dark.value.fromArray(dark.map((v) => v / 255)); YARN.light.value.fromArray(light.map((v) => v / 255));
+    tints = roomTints({ ...plains, carpet: dark.map((v, i) => ((v + light[i]) / 510) ** 2.2) });
     mats.molding().color.set(MOLDINGS.find(([n]) => n === state.molding)[1]);
     for (const [id, part] of items) if (!state.items.some((i) => i.id === id)) { remove(part); items.delete(id); }
     for (const it of state.items) {
@@ -100,7 +103,7 @@ export function createReal(renderer, { small, redraw }) {
       }
       part.group.position.set(it.x / 100, solved.get(it.id).y / 100 + 0.0006, it.z / 100); part.group.rotation.y = (it.rot * Math.PI) / 180;
     }
-    const now = state.items.map((i) => [i.id, i.x, i.z, i.rot, solved.get(i.id).y, items.get(i.id).key].join()).join('|') + state.decor;
+    const now = state.items.map((i) => [i.id, i.x, i.z, i.rot, solved.get(i.id).y, items.get(i.id).key].join()).join('|') + state.decor + state.carpet;
     if (now === done) return; // 자리가 그대로면 빛도 그대로다
     done = now; dirty = true; if (!busy) relight();
   }
