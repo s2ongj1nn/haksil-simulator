@@ -41,7 +41,7 @@ h2{font-size:15px;margin:26px 0 8px}
 #status{margin:2px 0 0;font-size:14px;color:var(--sub)}#status.bad,.warn{color:var(--red);font-weight:600}
 .warn{margin:8px 0 0;font-size:14px}.warn:empty{display:none}
 #hint{background:var(--soft);border-radius:10px;padding:14px;margin:0}
-#hint{color:var(--sub);font-size:14px}
+#hint{display:grid;grid-template-columns:auto 1fr;gap:5px 18px;font-size:14px;line-height:1.45}#hint[hidden]{display:none}#hint dt{color:var(--sub);font-size:14px}#hint dd{margin:0;font-weight:600}
 .head{display:flex;align-items:center;gap:8px}
 input[type=text],input[type=number]{font:inherit;color:inherit;width:100%;min-width:0;border:1px solid var(--line);border-radius:6px;padding:7px 8px;background:#fff}
 .nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
@@ -65,21 +65,18 @@ small{color:var(--sub);font-size:12px;font-variant-numeric:tabular-nums}#catalog
 #moldings button[aria-pressed=true]{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--navy)}
 dl{margin:10px 0 0;font-size:14px}dt{color:var(--sub);font-size:13px}dd{margin:0 0 8px}
 .check{display:flex;gap:8px;align-items:center;min-height:40px;font-size:14px}
-#board-list{list-style:none;margin:0;padding:0;max-height:260px;overflow-y:auto}
-#board-list li{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line)}
-#board-list li>button:first-child,#board-mine{flex:1;min-width:0;width:100%;border:0;border-radius:0;text-align:left;padding:8px 6px;font-size:14px}
+#board-list,#board-here{list-style:none;margin:0;padding:0;max-height:260px;overflow-y:auto}
+#board-list li,#board-here li{display:flex;gap:6px;align-items:center;border-top:1px solid var(--line)}
+#board-list li>button:first-child,#board-here button{flex:1;min-width:0;width:100%;border:0;border-radius:0;text-align:left;padding:8px 6px;font-size:14px}
 #board small{display:block}#board-list span{overflow-wrap:anywhere}
-#board button[aria-pressed=true]{background:#e6edf5}#board-list button:focus-visible,#board-mine:focus-visible,#list button:focus-visible{outline-offset:-3px}
-#board-mine span,#board [aria-pressed=true] span{font-weight:600}
+#board button[aria-pressed=true]{background:#e6edf5}#board-list button:focus-visible,#board-here button:focus-visible,#list button:focus-visible{outline-offset:-3px}
+#board [aria-pressed=true] span{font-weight:600}
 #board-open{position:relative}#board-refresh{position:absolute;right:-8px;top:-42px;width:40px;height:40px;padding:0;display:grid;place-items:center;border:0;background:none;color:var(--navy)}#board-refresh:hover{background:var(--soft)}
 #board-refresh.spin svg{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 #board-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:10px}#board-form button{font-size:14px}#board-form button:disabled{opacity:.5}
-#viewing{grid-column:1;grid-row:1;align-self:end;justify-self:center;width:max-content;max-width:calc(100% - 28px);z-index:1;margin:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 8px 8px 14px;font-size:14px}
-#viewing p{margin:0 8px 0 0}#viewing small{display:block}#viewing button{padding:6px 10px}#viewing-save{background:var(--navy);color:#fff}#viewing-save:hover{background:#1f3350}
-@media (min-width:801px){body:has(#viewing:not([hidden])) #toast{bottom:88px}}
 details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;min-height:32px}details ul{padding-left:18px;margin:4px 0}
 #toast,#nogl{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:8px;padding:10px 16px;font-size:14px;width:max-content;max-width:90%}
-@media (pointer:coarse){#stick:not([hidden]){position:absolute;left:14px;bottom:calc(var(--sheet,0px) + 14px);width:92px;height:92px;border-radius:50%;background:rgba(255,255,255,.55);border:1px solid rgba(29,39,51,.16);display:grid;place-items:center;touch-action:none;transition:bottom .28s cubic-bezier(.3,1,.4,1)}#stick i{width:42px;height:42px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(20,30,45,.35);pointer-events:none}.loading #stick,body:has(#loading:not([hidden])) #stick,body:has(#panel[data-at=high]) #stick{visibility:hidden}}
+@media (pointer:coarse){.keys{display:none}#stick:not([hidden]){position:absolute;left:14px;bottom:calc(var(--sheet,0px) + 14px);width:92px;height:92px;border-radius:50%;background:rgba(255,255,255,.55);border:1px solid rgba(29,39,51,.16);display:grid;place-items:center;touch-action:none;transition:bottom .28s cubic-bezier(.3,1,.4,1)}#stick i{width:42px;height:42px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(20,30,45,.35);pointer-events:none}.loading #stick,body:has(#loading:not([hidden])) #stick,body:has(#panel[data-at=high]) #stick{visibility:hidden}}
 @media (max-width:800px){
  body{display:block;overflow:hidden;overscroll-behavior:none}
  #stage{position:fixed;inset:0}
@@ -91,8 +88,6 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
  #actions{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:8px -16px 0;padding:0 16px}#actions button{border-radius:20px;min-height:42px;padding:8px 16px;white-space:nowrap}
  #body{padding:0 16px calc(32px + env(safe-area-inset-bottom))}
  #loading{padding-bottom:20dvh}
- #viewing{position:fixed;top:calc(58px + env(safe-area-inset-top));left:8px;right:8px;width:auto;max-width:none;margin:0;padding:8px 10px;gap:6px}
- #viewing p{flex-basis:100%}#viewing p strong,#viewing p small{display:inline}#viewing p small{margin-left:6px}#viewing button{min-height:36px}
  #toast{bottom:calc(var(--sheet,96px) + 16px);z-index:2}
  #labels span{font-size:10px;padding:1px 4px}
  .bar{top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;gap:6px}.bar button{padding:6px 9px;font-size:14px}
@@ -110,14 +105,13 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
       <button type="button" data-mode="3d">입체</button><button type="button" data-mode="plan">평면도</button><button type="button" data-mode="eye">문 앞에서</button>
     </div>
     <button type="button" id="undo">되돌리기</button>
-    <button type="button" id="reset" title="지금 학실의 가구 배치로 되돌립니다">처음으로</button>
+    <button type="button" id="reset" title="현재 학실 배치 불러오기">처음으로</button>
   </div>
-  <p id="loading" role="status">고화질이라 잠깐만 기다려 주세요…<small>카카오톡 같은 앱 안에서 열었다면<br>사파리나 크롬으로 열어 주세요</small></p>
+  <p id="loading" role="status">고화질 화면을 준비하고 있습니다<small>잠시만 기다려 주세요.<br>Safari 또는 Chrome 사용을 권장합니다.</small></p>
   <div id="stick" aria-hidden="true"><i></i></div>
   <p id="toast" role="status" hidden></p>
-  <p id="nogl" hidden>이 브라우저에서는 3D(WebGL)를 켤 수 없습니다. 다른 브라우저로 열어주세요.</p>
+  <p id="nogl" hidden>이 브라우저는 3D 화면을 지원하지 않습니다. Safari 또는 Chrome에서 열어주세요.</p>
 </main>
-<div id="viewing" hidden><p><strong id="viewing-name"></strong><small>가구를 옮겨도 원본은 그대로입니다</small></p><button type="button" id="viewing-save">새 이름으로 올리기</button><button type="button" id="viewing-keep">내 배치로 쓰기</button><button type="button" id="viewing-close">닫기</button></div>
 <aside id="panel">
   <div id="head">
     <button type="button" id="grip" aria-label="옵션 칸 올리고 내리기" aria-expanded="false" aria-controls="body"></button>
@@ -129,18 +123,18 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
     </section>
   </div>
   <div id="body">
-  <p id="hint"></p>
+  <dl id="hint" aria-label="조작 방법"></dl>
   <section id="size" hidden><h2>가구 치수 <small>cm</small></h2><div id="size-body"></div></section>
   <section id="board" hidden>
     <h2>배치 목록</h2>
     <div id="board-open">
       <button type="button" id="board-refresh" aria-label="목록 다시 불러오기"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4.5V11h-6.5"/></svg></button>
-      <button type="button" id="board-mine"><span>내 배치</span><small>이 기기에 자동 저장 · 올리기 전에는 나만 봅니다</small></button>
+      <ul id="board-here"></ul>
       <ul id="board-list"></ul>
       <p id="board-note" class="note" role="status"></p>
       <form id="board-form">
-        <input type="text" name="title" maxlength="30" placeholder="배치 이름" aria-label="배치 이름" autocomplete="off" required>
-        <button type="submit">내 배치 올리기</button>
+        <input type="text" name="title" maxlength="30" placeholder="새 배치 이름" aria-label="배치 이름" autocomplete="off" required>
+        <button type="submit">올리기</button>
       </form>
     </div>
   </section>
@@ -157,24 +151,21 @@ details{font-size:14px;color:var(--sub);margin-top:20px}summary{cursor:pointer;m
   </dl>
   <label class="check"><input type="checkbox" id="decor"> 벽에 걸린 게시판·거울 보기</label>
   <details>
-    <summary>치수와 조작 안내</summary>
+    <summary>치수와 이용 안내</summary>
     <ul>
-      <li>숫자 단위는 모두 cm입니다. 노란 숫자는 그 방향으로 처음 닿는 벽, 기둥, 가구까지의 거리입니다. 크기와 이름은 가구를 고른 뒤 ‘가구 치수’에서 바꿉니다.</li>
-      <li>방·기둥·창문 크기와 ‘실측’ 가구는 손으로 잰 평면도 값입니다. ‘추정’ 가구, 문, 창틀 높이, 천장 높이, 벽 게시물은 영상을 보고 어림했습니다.</li>
-      <li>세면대는 공사로 원래 자리에 복구한 모습을 가정했고, 위치와 크기는 추정입니다. 접이식 매트리스는 가로·세로만 실측이고, 두께와 반으로 접는 방식은 추정입니다.</li>
-      <li>책장 속 물건은 정리한 모습을 보여주는 예시입니다.</li>
-      <li>전자레인지, 아이스박스, 수납함은 끌어서 냉장고, 책장, 테이블, 창틀 위에 올려놓을 수 있습니다. 아래 가구를 옮기면 위에 있는 물건도 따라갑니다.</li>
-      <li>‘문 앞에서’는 눈높이로 보는 화면입니다. 빈 곳을 끌면 둘러보고, 바닥을 누르거나 방향키(WASD), 휠, 휴대폰의 이동 막대로 걸어다닙니다.</li>
-      <li>주황색 부채꼴은 문이 열리는 자리입니다.</li>
-      <li>가구를 더블클릭하거나 두 번 연달아 터치하면 90° 회전합니다.</li>
-      <li>방향키 1cm 이동(Shift는 10cm), R 회전, Delete 삭제, Ctrl/⌘+Z 되돌리기. Alt를 누르고 끌면 벽에 붙지 않습니다.</li>
-      <li>옮긴 배치는 이 기기의 브라우저에 자동 저장됩니다. ‘처음으로’를 누르면 지금 학실의 가구 배치로 돌아갑니다.</li>
-      <li id="board-help" hidden>목록에는 배치 이름과 올린 날짜만 보입니다. 올린 배치는 고칠 수 없으니, 바꾸려면 새로 올리고 예전 것을 지우세요. 삭제는 올린 기기에서만 됩니다.</li>
-      <li>몰딩 색은 화면 비교용이라 실물과 다를 수 있습니다.</li>
+      <li>단위는 cm입니다. 노란 숫자는 해당 방향의 벽, 기둥, 가구까지의 거리입니다.</li>
+      <li>‘실측’은 직접 측정한 값, ‘추정’은 영상 기준 값입니다. 문, 창틀, 천장 높이, 벽 게시물, 세면대, 매트리스 두께는 추정값입니다.</li>
+      <li>세면대는 원래 자리에 복구한 상태를 가정했습니다. 책장 속 물건은 정리 후 모습의 예시입니다.</li>
+      <li>전자레인지, 아이스박스, 수납함은 다른 가구나 창틀 위에 놓을 수 있으며, 아래 가구와 함께 이동합니다.</li>
+      <li>주황색 영역은 문이 열리는 공간입니다.</li>
+      <li class="keys">단축키: 방향키 1cm 이동(Shift 10cm), R 회전, Delete 삭제, Ctrl/⌘+Z 되돌리기. Alt를 누른 채 드래그하면 벽에 붙지 않습니다.</li>
+      <li>변경 사항은 이 기기에 자동 저장됩니다.</li>
+      <li id="board-help" hidden>목록에는 배치 이름과 날짜만 공개됩니다. 올린 배치는 수정할 수 없으며, 삭제는 올린 기기에서만 가능합니다.</li>
+      <li>몰딩 색상은 실물과 다를 수 있습니다.</li>
     </ul>
   </details>
   </div>
 </aside>
-<script onerror="document.getElementById('loading').textContent='불러오지 못했습니다. 인터넷을 확인하고 페이지를 다시 열어주세요.'" src="app.js?v=4a3bbf6000"></script>
+<script onerror="document.getElementById('loading').textContent='페이지를 불러올 수 없습니다. 네트워크를 확인한 뒤 다시 열어주세요.'" src="app.js?v=c561ce185e"></script>
 </body>
 </html>

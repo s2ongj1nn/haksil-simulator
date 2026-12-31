@@ -9,8 +9,16 @@ const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const phone = matchMedia('(max-width: 800px)');
 const touch = matchMedia('(pointer: coarse)').matches;
-const HINT = `가구를 끌면 옮겨지고, 두 번 연달아 누르면 90° 돕니다. 빈 곳을 끌면 돌려 보고, ${touch ? '두 손가락으로 밀거나 왼쪽 아래 이동 막대를 밀면 옆으로 옮겨 갑니다.' : '오른쪽 단추로 끌면 옆으로 옮겨 갑니다.'}`;
-const HINT_EYE = `빈 곳을 끌면 둘러보고, 바닥을 누르면 그쪽으로 걸어갑니다. ${touch ? '이동 막대를 밀거나 두 손가락으로 밀어도' : '방향키나 휠로도'} 걷습니다. 가구는 끌면 옮겨집니다.`;
+// 보는 방향마다의 조작법: [동작, 결과]
+const HINTS = touch ? {
+  '3d': [['가구 드래그', '이동'], ['가구 두 번 탭', '90° 회전'], ['빈 곳 드래그', '시점 회전'], ['두 손가락 드래그', '시점 이동'], ['두 손가락 벌리기', '확대·축소']],
+  plan: [['가구 드래그', '이동'], ['가구 두 번 탭', '90° 회전'], ['빈 곳 드래그', '화면 이동'], ['두 손가락 벌리기', '확대·축소']],
+  eye: [['빈 곳 드래그', '둘러보기'], ['바닥 탭', '그 자리로 이동'], ['왼쪽 조이스틱', '걷기'], ['가구 드래그', '이동']],
+} : {
+  '3d': [['가구 드래그', '이동'], ['가구 더블클릭', '90° 회전'], ['빈 곳 드래그', '시점 회전'], ['Shift + 빈 곳 드래그', '시점 이동'], ['스크롤', '확대·축소']],
+  plan: [['가구 드래그', '이동'], ['가구 더블클릭', '90° 회전'], ['빈 곳 드래그', '화면 이동'], ['스크롤', '확대·축소']],
+  eye: [['빈 곳 드래그', '둘러보기'], ['바닥 클릭', '그 자리로 이동'], ['방향키 · 스크롤', '걷기'], ['가구 드래그', '이동']],
+};
 const WALK = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD'];
 const KEY = 'haksil-layout-v2', OLD_KEY = 'haksil-layout-v1';
 
@@ -43,11 +51,26 @@ const load = (key) => attempt(() => sanitize(JSON.parse(localStorage.getItem(key
 const saved = load(KEY), old = saved ? null : load(OLD_KEY);
 const shared = location.hash.startsWith('#p=') ? attempt(() => decode(location.hash.slice(3))) : null;
 state = saved || initial();
-if (old) undo.push(JSON.stringify(old));
 
-const snapshot = () => { undo.push(JSON.stringify(state)); if (undo.length > 60) undo.shift(); };
-let mine = null; // 목록의 배치를 보는 동안 내 배치를 보관한다. 이때는 저장하지 않는다.
-const save = () => mine || attempt(() => localStorage.setItem(KEY, JSON.stringify(state)));
+// 지금 화면의 배치가 어느 배치에서 시작했는지(origin)와, 다른 배치를 보는 동안 보관한 작업(stash). 화면의 배치는 늘 자동 저장된다.
+const canon = (s) => serialize(sanitize(JSON.parse(serialize(s)))); // 비교할 수 있게 같은 모양으로 맞춘 글
+const NOW = { id: 'now', title: '현재 학실 배치', json: canon(initial()) };
+const FROM = 'haksil-origin', STASH = 'haksil-stash';
+let origin = attempt(() => { const o = JSON.parse(localStorage.getItem(FROM)); return o.id !== 'now' && o.json ? o : null; }) ?? NOW;
+let stash = attempt(() => { const { s, o } = JSON.parse(localStorage.getItem(STASH)); const next = sanitize(s); return next && { s: next, o }; });
+const edited = () => canon(state) !== origin.json;
+const pack = () => JSON.stringify({ s: state, o: origin });
+function unpack({ s, o }) {
+  state = s; origin = o.id === 'now' ? NOW : o; nextId = Math.max(nextId, ...state.items.map((i) => i.id + 1));
+  if (stash && canon(stash.s) === canon(state)) stash = null;
+}
+if (old) undo.push(JSON.stringify({ s: old, o: NOW }));
+
+const remember = (before) => { undo.push(before); if (undo.length > 60) undo.shift(); };
+const save = () => attempt(() => {
+  localStorage.setItem(KEY, JSON.stringify(state)); localStorage.setItem(FROM, JSON.stringify(origin));
+  if (stash) localStorage.setItem(STASH, JSON.stringify(stash)); else localStorage.removeItem(STASH);
+});
 const find = (id) => state.items.find((i) => i.id === id);
 
 // ───────── 장면
@@ -114,7 +137,7 @@ function setMode(m) {
     persp.fov = 42; steered = false; fitRoom();
   }
   resize(); if (m === 'eye') face(); else ctl().update();
-  $('#hint').textContent = m === 'eye' ? HINT_EYE : HINT; $('#stick').hidden = m === 'plan';
+  $('#hint').replaceChildren(...HINTS[m].flatMap(([how, what]) => [el('dt', { textContent: how }), el('dd', { textContent: what })])); $('#stick').hidden = m === 'plan';
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.mode === m));
   slide();
 }
@@ -315,7 +338,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const it = find(id), y = solved.get(id).y;
   // 잡은 지점의 높이로 평면을 잡아야 커서와 가구가 어긋나지 않는다.
   const grab = ray.intersectObject(meshes.get(picked), true)[0].point;
-  drag = { id, picked, lift: Math.max(0, grab.y - y), pointer: e.pointerId, dx: it.x - grab.x, dz: it.z - grab.z, before: JSON.stringify(state), moved: false, sx: e.clientX, sy: e.clientY, with: carried(id, solved) };
+  drag = { id, picked, lift: Math.max(0, grab.y - y), pointer: e.pointerId, dx: it.x - grab.x, dz: it.z - grab.z, before: pack(), moved: false, sx: e.clientX, sy: e.clientY, with: carried(id, solved) };
   canvas.setPointerCapture(e.pointerId);
   select(id);
 }, { capture: true });
@@ -345,7 +368,7 @@ const endDrag = (e) => {
   if (!drag || e.pointerId !== drag.pointer) return;
   if (drag.id) {
     ctl().enabled = mode !== 'eye';
-    if (drag.moved) { undo.push(drag.before); save(); renderPanel(); tap = null; }
+    if (drag.moved) { remember(drag.before); save(); renderPanel(); tap = null; }
     else if (e.type === 'pointerup') {
       select(drag.picked);
       const twice = tap && tap.id === drag.picked && e.timeStamp - tap.t < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30;
@@ -394,7 +417,7 @@ canvas.addEventListener('pointerdown', (e) => {
   fingers.set(e.pointerId, [e.clientX, e.clientY]); pinch = null;
   if (fingers.size < 2 || !drag) return;
   // 두 번째 손가락이 닿으면 가구 끌기를 그만두고 시점을 움직인다
-  if (drag.id && drag.moved) { state = JSON.parse(drag.before); sync(); renderPanel(); }
+  if (drag.id && drag.moved) { unpack(JSON.parse(drag.before)); sync(); renderPanel(); }
   if (drag.id) ctl().enabled = mode !== 'eye';
   drag = { id: null, many: true, sx: 0, sy: 0, pointer: drag.pointer };
 });
@@ -432,7 +455,7 @@ function moveTo(it, x, z, withIds2, snap) {
 }
 
 // ───────── 편집
-function commit(fn) { snapshot(); fn(); sync(); save(); renderPanel(); }
+function commit(fn) { remember(pack()); fn(); sync(); save(); renderPanel(); }
 function select(id) { if (selected === id) return; selected = id; sync(); renderPanel(); }
 function nudge(dx, dz) { const it = find(selected); if (it) commit(() => moveTo(it, it.x + dx, it.z + dz, carried(it.id, solved), false)); }
 function rotate(deg) {
@@ -457,8 +480,9 @@ function addItem(props) {
   sheet.go('low');
 }
 function doUndo() {
-  const prev = undo.pop(); if (!prev) return toast('되돌릴 작업이 없습니다');
-  state = JSON.parse(prev); nextId = Math.max(nextId, ...state.items.map((i) => i.id + 1));
+  let prev = undo.pop(); while (prev === pack()) prev = undo.pop(); // 보관했다 돌아온 직후처럼 지금과 같은 기록은 건너뛴다
+  if (!prev) return toast('되돌릴 작업이 없습니다');
+  unpack(JSON.parse(prev));
   if (!find(selected)) selected = null;
   sync(); save(); renderPanel();
 }
@@ -499,9 +523,9 @@ function renderPanel() {
     const name = el('input', { type: 'text', value: it.name, maxLength: 30, ariaLabel: '가구 이름' });
     name.addEventListener('change', () => commit(() => { it.name = name.value.trim() || it.name; }));
     const rows = [el('div', { className: 'nums' }, num('가로', 'w', 400), num('세로', 'd', 400), num('높이', 'h', 260))];
-    if (it.est) rows.push(el('p', { className: 'note' }, '영상을 보고 어림한 크기입니다. ', btn('직접 재봤어요', () => commit(() => { it.est = false; }), 'link')));
-    if (it.estH) rows.push(el('p', { className: 'note' }, '두께는 추정입니다. 재봤으면 높이를 고쳐주세요.'));
-    rows.push(el('div', { className: 'row' }, el('label', {}, '이름', name), btn('15°만 회전', () => rotate(15))));
+    if (it.est) rows.push(el('p', { className: 'note' }, '영상 기준 추정 치수입니다. ', btn('실측으로 변경', () => commit(() => { it.est = false; }), 'link')));
+    if (it.estH) rows.push(el('p', { className: 'note' }, '두께는 추정값입니다. 실측 후 높이를 수정하세요.'));
+    rows.push(el('div', { className: 'row' }, el('label', {}, '이름', name), btn('15° 회전', () => rotate(15))));
     $('#size-body').replaceChildren(...rows);
   }
   $('#list').replaceChildren(...state.items.map((i) => {
@@ -517,6 +541,7 @@ function renderPanel() {
   }));
   $('#moldname').textContent = `${state.molding}번`;
   $('#decor').checked = state.decor;
+  board?.mark();
   refreshPanel();
 }
 function refreshPanel() {
@@ -524,7 +549,7 @@ function refreshPanel() {
   if (it) $('#warn').textContent = warns.get(selected).join(' · ');
   document.querySelectorAll('#list button').forEach((b) => b.classList.toggle('bad', !!warns.get(+b.dataset.id)?.length));
   const n = [...warns.values()].filter((p) => p.length).length;
-  $('#status').textContent = n ? `확인이 필요한 가구 ${n}개` : '겹치는 가구 없음';
+  $('#status').textContent = n ? `배치 확인 필요 ${n}개` : edited() ? '작업 중인 배치' : origin.title;
   $('#status').className = n ? 'bad' : '';
 }
 // ───────── 휴대폰의 아래 시트: 손잡이나 칸을 끌어 올리고 내린다
@@ -570,43 +595,28 @@ $('#catalog').append(...CATALOG.map(([type, name, w, d, h]) => el('button', {
   type: 'button', onclick: () => addItem({ type, name, w, d, h, added: true }) }, name, el('small', { textContent: `${w}×${d}` }))));
 document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 $('#undo').onclick = doUndo;
-$('#reset').onclick = () => { commit(() => { state = initial(); selected = null; }); toast('지금 학실의 가구 배치로 되돌렸습니다. 되돌리기를 누르면 취소됩니다'); };
-// 목록에서 고른 배치 보기: 사본이라 옮겨도 원본과 내 배치는 그대로다.
-let clean = 0; // 마지막으로 열거나 올린 시점의 되돌리기 개수. 다르면 옮겨본 내용이 있다.
-const edited = () => !!mine && undo.length !== clean;
-const discard = () => !edited() || confirm('이 사본에서 옮긴 내용은 아직 올리지 않았습니다. 버릴까요?');
-function show(next) { state = next; selected = null; sync(); renderPanel(); }
-// 열었으면 true, 열 수 없는 배치면 false, 취소했으면 null
-function view(raw, title, label) {
-  const next = sanitize(raw);
-  if (!next) return false;
-  if (!discard()) return null;
-  mine ??= { state, undo };
-  undo = []; clean = 0; show(next); named(title, label);
-  return true;
-}
+$('#reset').onclick = () => { remember(pack()); unpack({ s: initial(), o: NOW }); selected = null; sync(); save(); renderPanel(); toast('현재 학실 배치를 불러왔습니다. 되돌리기로 취소할 수 있습니다'); };
+
+// ───────── 배치 목록에서 번갈아 보기. 올리지 않은 변경은 보관해 두고, 목록의 '작업 중인 배치'로 돌아온다.
 let board; // 목록 기능이 꺼져 있거나 전용 링크가 없으면 비어 있다
-function named(title, label) {
-  $('#viewing').hidden = false; $('#viewing').dataset.title = title;
-  $('#viewing-name').textContent = label;
-  $('#reset').hidden = true; board?.mark();
+function open(next) { // next: { s, o }
+  if (edited()) {
+    if (stash && !next.back && !confirm('이전에 보관한 작업이 있습니다. 지금 작업을 보관하면 이전 작업은 삭제됩니다. 계속할까요?')) return;
+    remember(pack()); stash = { s: state, o: origin };
+    if (next.back) { unpack(next); return shown(); }
+  } else if (next.back) stash = null;
+  unpack(next); shown();
 }
-function uploaded(title, label) { if (mine) { clean = undo.length; named(title, label); } }
-function leave(keep) {
-  if (!mine || (!keep && !discard())) return;
-  const back = mine; mine = null; $('#viewing').hidden = true; $('#reset').hidden = false;
-  if (keep) { undo = [...back.undo, JSON.stringify(back.state)]; save(); toast('이제 내 배치입니다. 되돌리기를 누르면 바꾸기 전으로 돌아갑니다'); }
-  else { undo = back.undo; show(back.state); }
-  board?.mark();
+function shown() { selected = null; sync(); save(); renderPanel(); }
+const resume = () => { const { s, o } = stash; open({ s, o, back: true }); };
+// 목록의 배치를 연다. 열 수 없는 내용이면 false
+function view(raw, id, title) {
+  const s = sanitize(raw);
+  if (s) open({ s, o: { id, title, json: canon(s) } });
+  return !!s;
 }
-$('#viewing-close').onclick = () => leave(false);
-$('#viewing-keep').onclick = () => leave(true);
-$('#viewing-save').onclick = () => {
-  const input = $('#board-form').title;
-  input.value = board.suggest($('#viewing').dataset.title.replace(/ 수정안( \d+)?$/, ''));
-  sheet.go('high'); input.scrollIntoView({ block: 'center' }); input.focus(); input.select();
-};
-addEventListener('beforeunload', (e) => { if (edited()) e.preventDefault(); });
+const showNow = () => open({ s: initial(), o: NOW });
+function uploaded(id, title) { origin = { id, title, json: canon(state) }; save(); renderPanel(); }
 
 $('#decor').onchange = (e) => commit(() => { state.decor = e.target.checked; });
 
@@ -620,13 +630,14 @@ $('#pieces').textContent = `${D}cm 구간, 120cm짜리 ${Math.ceil(D / 120)}개`
 if (shared) history.replaceState(null, '', location.pathname + location.search);
 new ResizeObserver(resize).observe(canvas);
 sync(); renderPanel(); settle('low'); setMode('3d');
-if (old) toast('학실 구조가 고쳐져 새 기본 배치로 시작합니다. 되돌리기를 누르면 이전 배치가 나옵니다');
-board = initBoard({ $, el, toast, view, uploaded, leave, viewing: () => !!mine, serialize: () => serialize(state) });
-$('#viewing-save').hidden = !board;
-if (shared) view(shared, '공유받은 배치', '공유받은 배치의 사본');
+if (old) toast('학실 구조가 변경되어 새 기본 배치로 시작합니다. 되돌리기로 이전 배치를 볼 수 있습니다');
+board = initBoard({ $, el, toast, view, showNow, resume, uploaded, current: () => ({ id: origin.id, title: origin.title, edited: edited(), stash }), serialize: () => serialize(state) });
+$('#reset').hidden = !!board; // 목록의 '현재 학실 배치'와 같은 일을 하므로 목록이 있으면 숨긴다
+if (shared) view(shared, 'shared', '공유받은 배치');
+renderPanel();
 document.body.classList.remove('loading'); slide();
-const failed = (e) => { console.warn(e); $('#loading').hidden = false; $('#loading').textContent = '3D 화면을 그리지 못했습니다. 페이지를 다시 열어주세요. 카카오톡 같은 앱 안이라면 사파리나 크롬으로 열어주세요.'; };
-view3d.prepare().then(async () => { view3d.update(state, solved); await view3d.first; $('#loading').hidden = true; draw(); if (INSIDE_APP) toast('사파리나 크롬으로 열면 더 빠르고 안정적입니다', 6000); }).catch(failed);
+const failed = (e) => { console.warn(e); $('#loading').hidden = false; $('#loading').textContent = '3D 화면을 표시할 수 없습니다. Safari 또는 Chrome에서 다시 열어주세요.'; };
+view3d.prepare().then(async () => { view3d.update(state, solved); await view3d.first; $('#loading').hidden = true; draw(); if (INSIDE_APP) toast('Safari 또는 Chrome에서 더 안정적으로 이용할 수 있습니다', 6000); }).catch(failed);
 canvas.addEventListener('webglcontextlost', () => failed('그래픽 메모리 부족'));
 canvas.addEventListener('webglcontextrestored', () => { view3d.refresh(); $('#loading').hidden = true; draw(); });
 // 이미 열어둔 탭에 공유 링크를 붙여 넣으면 주소의 # 뒤만 바뀌므로 다시 읽는다.
